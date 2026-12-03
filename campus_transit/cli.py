@@ -70,16 +70,16 @@ def main(argv: list[str] | None = None) -> int:
     print_worked_example()
 
     print_section("3. END-TO-END SYSTEM (illustrative campus network)")
-    print("Road vertices:", system.road_graph.vertex_count,
-          "| Road edges:", system.road_graph.edge_count)
+    for line, graph in system.line_graphs.items():
+        print(f"{line}: {graph.vertex_count} stops, {graph.edge_count} road edges")
     print("Walk vertices:", system.walk_graph.vertex_count,
           "| Walk edges:", system.walk_graph.edge_count)
-    for location in ("LibraryEntrance", "QuadWalk", "GymWalk"):
+    for location in ("Gate 1", "Xavier", "Arete"):
         print_recommendations(system, location, 6 * 60)
 
-    print_section("4. BINARY-SEARCH BUDGET FILTER (Central zone)")
-    affordable = system.budget_filter("Central", 150)
-    print("Stops within 150 s of the Central zone origin:", ", ".join(affordable))
+    print_section("4. BINARY-SEARCH BUDGET FILTER (Line A)")
+    affordable = system.budget_filter("Line A", 200)
+    print("Line A stops within 200 s of the first stop:", ", ".join(affordable))
 
     print("\nTip: run `python gui.py` for the graphical interface.")
     return 0

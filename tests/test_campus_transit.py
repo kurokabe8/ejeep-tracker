@@ -208,13 +208,20 @@ class TestEndToEnd(unittest.TestCase):
 
     def test_refresh_populates_all_vehicle_stop_pairs(self) -> None:
         self.system.refresh_arrivals()
-        expected = len(self.system.vehicles) * len(self.system.stops)
+        # A vehicle reaches every stop on ITS OWN line, and a shared stop is
+        # reached by the vehicles of both lines that serve it.
+        expected = sum(
+            1
+            for vehicle in self.system.vehicles
+            for stop in self.system.stops
+            if vehicle.line in stop.lines
+        )
         self.assertEqual(len(list(self.system.eta_table.items())), expected)
         count()
 
     def test_recommendations_sorted_and_explainable(self) -> None:
         self.system.refresh_arrivals()
-        results = self.system.recommend("LibraryEntrance", budget_seconds=360)
+        results = self.system.recommend("Gate 1", budget_seconds=360)
         self.assertTrue(results)
         scores = [rec.score for rec in results]
         self.assertEqual(scores, sorted(scores))
@@ -224,9 +231,18 @@ class TestEndToEnd(unittest.TestCase):
             count()
 
     def test_budget_filter_uses_binary_search(self) -> None:
-        stops = self.system.budget_filter("Central", 1000)
-        self.assertEqual(len(stops), len([s for s in self.system.stops if s.zone == "Central"]))
+        stops = self.system.budget_filter("Line A", 1000)
+        on_line_a = [s for s in self.system.stops if "Line A" in s.lines]
+        self.assertEqual(len(stops), len(on_line_a))
         count()
+
+    def test_shared_stops_served_by_both_lines(self) -> None:
+        system = self.system
+        system.refresh_arrivals()
+        for label in ("Xavier", "Cervini"):
+            lines = {v.line for v in system.vehicles if (v.name, label) in set(system.eta_table.keys())}
+            self.assertEqual(lines, {"Line A", "Line B"})
+            count()
 
     def test_worked_example_reproduced(self) -> None:
         walk = WORKED_EXAMPLE["walk_seconds"]

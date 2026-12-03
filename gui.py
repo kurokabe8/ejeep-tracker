@@ -27,7 +27,7 @@ class TransitApp:
         self.root.geometry("860x620")
         self.root.configure(bg=LIGHT)
 
-        self.location = tk.StringVar(value="LibraryEntrance")
+        self.location = tk.StringVar(value="Gate 1")
         self.budget = tk.IntVar(value=360)
         self.status = tk.StringVar(value="Ready. Click 'Refresh arrivals' to compute ETAs.")
 
@@ -56,7 +56,7 @@ class TransitApp:
         frame.pack(fill="x", padx=18, pady=(16, 8))
 
         ttk.Label(frame, text="Your location:").grid(row=0, column=0, sticky="w")
-        locations = sorted({stop.walk_vertex for stop in self.system.stops})
+        locations = [stop.label for stop in self.system.stops]
         location_menu = ttk.Combobox(
             frame, textvariable=self.location, values=locations, state="readonly", width=24
         )

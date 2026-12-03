@@ -1,14 +1,19 @@
 """Campus Transit at a Glance -- domain model.
 
 Implements the two coupled components described in the project proposal:
-  1. Per-vehicle arrival estimation on the road graph (Dijkstra + heap).
+  1. Per-vehicle arrival estimation on a line's road graph (Dijkstra + heap).
   2. Walking times and candidate filtering on the pedestrian graph (Dijkstra
      + binary search), then ranking by stable merge sort.
+
+The fleet runs several lines (Line A, Line B).  Each line is its own directed
+cycle, and a stop may be served by more than one line (Xavier and Cervini are
+shared).  A vehicle's Dijkstra sweep runs over its own line only, so a jeep on
+Line A never pretends to reach a Line B-only stop.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .algorithms import (
     binary_search_recursive,
@@ -28,19 +33,19 @@ DEFAULT_TOP_K = 3
 
 @dataclass
 class Vehicle:
-    """An e-jeep identified by name and its current stop/vertex."""
+    """An e-jeep identified by name, the line it runs, and its current stop."""
 
     name: str
+    line: str
     vertex_label: str
 
 
 @dataclass
 class Stop:
-    """A stop with a human-readable label, a zone and a road-graph vertex."""
+    """A stop label and the line(s) that serve it."""
 
     label: str
-    zone: str
-    road_vertex: str
+    lines: tuple[str, ...]
     walk_vertex: str
 
 
@@ -68,13 +73,13 @@ class TransitSystem:
 
     def __init__(
         self,
-        road_graph: SparseGraph,
+        line_graphs: dict[str, SparseGraph],
         walk_graph: SparseGraph,
         stops: list[Stop],
         vehicles: list[Vehicle],
         alpha: float = DEFAULT_ALPHA,
     ) -> None:
-        self.road_graph = road_graph
+        self.line_graphs = line_graphs
         self.walk_graph = walk_graph
         self.stops = stops
         self.vehicles = vehicles
@@ -91,34 +96,38 @@ class TransitSystem:
         # Arrival table keyed by (vehicle_name, stop_label).
         self.eta_table: ChainedHashTable = ChainedHashTable()
 
-        # Per-zone sorted arrays of (walking_time, stop_label), cached once.
+        # Per-line sorted arrays of (walking_time, stop_label), cached once.
         self._zone_cache: ChainedHashTable = ChainedHashTable()
 
     # ------------------------------------------------------------------
     # Weight seeding and online updates
     # ------------------------------------------------------------------
     def _seed_weights(self) -> None:
-        for source in range(self.road_graph.vertex_count):
-            for target, weight in self.road_graph.neighbors(source):
-                edge = (source, target)
-                self.moving_time.put(edge, weight)
-                self.dwell_time.put(edge, 0.0)
+        for line, graph in self.line_graphs.items():
+            for source in range(graph.vertex_count):
+                for target, weight in graph.neighbors(source):
+                    edge = (line, source, target)
+                    self.moving_time.put(edge, weight)
+                    self.dwell_time.put(edge, 0.0)
 
     def observe_segment(
-        self, source_label: str, target_label: str, moving: float, dwell: float
+        self,
+        line: str,
+        source_label: str,
+        target_label: str,
+        moving: float,
+        dwell: float,
     ) -> None:
         """Smooth the two components of an edge weight by an EMA.  O(1)."""
-        edge = (
-            self.road_graph.index_of(source_label),
-            self.road_graph.index_of(target_label),
-        )
+        graph = self.line_graphs[line]
+        edge = (line, graph.index_of(source_label), graph.index_of(target_label))
         old_moving = self.moving_time.get(edge, 0.0)
         old_dwell = self.dwell_time.get(edge, 0.0)
         new_moving = exponential_moving_average(old_moving, moving, self.alpha)
         new_dwell = exponential_moving_average(old_dwell, dwell, self.alpha)
         self.moving_time.put(edge, new_moving)
         self.dwell_time.put(edge, new_dwell)
-        self.road_graph.add_edge(edge[0], edge[1], new_moving + new_dwell)
+        graph.add_edge(edge[1], edge[2], new_moving + new_dwell)
         # A changed walk/road weight invalidates the cached sorted stop arrays.
         self._zone_cache = ChainedHashTable()
 
@@ -132,32 +141,35 @@ class TransitSystem:
         result is shared by every query until the next refresh.
         """
         self.eta_table = ChainedHashTable()
-        road_stop_vertices = {
-            self.road_graph.index_of(stop.road_vertex): stop for stop in self.stops
-        }
         for vehicle in self.vehicles:
-            source = self.road_graph.index_of(vehicle.vertex_label)
-            distances, _ = dijkstra(self.road_graph, source)
-            for vertex, stop in road_stop_vertices.items():
+            graph = self.line_graphs[vehicle.line]
+            source = graph.index_of(vehicle.vertex_label)
+            distances, _ = dijkstra(graph, source)
+            for stop in self.stops:
+                if vehicle.line not in stop.lines:
+                    continue
+                vertex = graph.index_of(stop.label)
                 if distances[vertex] < float("inf"):
-                    self.eta_table.put((vehicle.name, stop.label), distances[vertex])
+                    self.eta_table.put(
+                        (vehicle.name, stop.label), distances[vertex]
+                    )
 
     # ------------------------------------------------------------------
     # Solution 2: walking graph, snap, candidate filter
     # ------------------------------------------------------------------
     def snap_to_walk_graph(self, location_label: str) -> int:
-        """Refine a possibly noisy position to a reachable walk-graph vertex.
+        """Resolve a rider's location to a walk-graph vertex.
 
-        BFS over the graph finds the nearest vertex in the same connected
-        component; a direct label match is returned in O(1), otherwise BFS
-        from the closest labelled anchor covers O(V + E).
+        A stop label maps to its walkway vertex in O(1); an unknown label is
+        refined by BFS to the nearest reachable labelled vertex, O(V + E).
         """
+        stop = self.stop_by_label.get(location_label)
+        if stop is not None:
+            return self.walk_graph.index_of(stop.walk_vertex)
         if self.walk_graph._index.get(location_label) is not None:
             return self.walk_graph.index_of(location_label)
-        # Fall back to the first vertex reachable by BFS from stop 0's vertex.
         anchor = self.walk_graph.index_of(self.stops[0].walk_vertex)
-        order = bfs_reachable(self.walk_graph, anchor)
-        for vertex in order:
+        for vertex in bfs_reachable(self.walk_graph, anchor):
             if location_label in self.walk_graph.labels[vertex]:
                 return vertex
         return anchor
@@ -167,12 +179,12 @@ class TransitSystem:
         if cached is not None:
             return cached
 
-        zone_stops = [stop for stop in self.stops if stop.zone == zone]
+        zone_stops = [stop for stop in self.stops if zone in stop.lines]
         if not zone_stops:
             return []
 
         # One Dijkstra from a representative vertex yields walking times to
-        # every stop in the zone at once; then sort once and cache the array.
+        # every stop on the line at once; then sort once and cache the array.
         origin = self.walk_graph.index_of(zone_stops[0].walk_vertex)
         distances, _ = dijkstra(self.walk_graph, origin)
         rows = [
@@ -200,7 +212,6 @@ class TransitSystem:
         """
         source = self.snap_to_walk_graph(location)
         distances, _ = dijkstra(self.walk_graph, source)
-        walk_by_label: ChainedHashTable = ChainedHashTable()
 
         candidates: list[Recommendation] = []
         for stop in self.stops:
@@ -208,7 +219,6 @@ class TransitSystem:
             walk_time = distances[walk_vertex]
             if walk_time > budget_seconds:
                 continue  # unreachable within the walking budget
-            walk_by_label.put(stop.label, walk_time)
 
             best_wait = float("inf")
             best_vehicle = ""
@@ -217,6 +227,9 @@ class TransitSystem:
                 if eta < best_wait:
                     best_wait = eta
                     best_vehicle = vehicle.name
+
+            if best_wait == float("inf"):
+                continue  # no vehicle on any line serves this stop
 
             candidates.append(
                 Recommendation(
@@ -236,7 +249,7 @@ class TransitSystem:
         return ranked[:top_k]
 
     def budget_filter(self, zone: str, budget_seconds: float) -> list[str]:
-        """Demonstrate binary search on a cached zone array.  O(log n)."""
+        """Demonstrate binary search on a cached per-line array.  O(log n)."""
         rows = self._zone_sorted(zone)
         walking_times = [row[0] for row in rows]
         last = upper_bound(walking_times, budget_seconds)

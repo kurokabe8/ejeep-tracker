@@ -1,8 +1,14 @@
 """Ateneo Loyola Heights campus network used by the prototype.
 
-The graph is illustrative: it models the e-jeep loop and the pedestrian
-walkways with plausible segment times so the algorithms can be demonstrated
-end to end without a live GPS feed.
+Two e-jeep lines run on the campus:
+
+    Line A: Gate 1 -> JSEC -> Leong Hall -> RBR -> Xavier -> Cervini -> LST
+    Line B: Arete -> Xavier -> Cervini -> Ateneo High School ->
+            Moro Lorenzo -> Bellarmine
+
+Xavier and Cervini are served by both lines.  Each line is a directed cycle in
+the order the jeeps travel.  Segment times are illustrative so the algorithms
+can be demonstrated end to end without a live GPS feed.
 """
 
 from __future__ import annotations
@@ -10,49 +16,72 @@ from __future__ import annotations
 from .model import Stop, TransitSystem, Vehicle
 from .structures import SparseGraph
 
-# Directed e-jeep loop: (source, target, expected moving seconds).
-ROAD_SEGMENTS = [
-    ("Gate", "Library", 70),
-    ("Library", "Quad", 60),
-    ("Quad", "Canteen", 80),
-    ("Canteen", "Gym", 90),
-    ("Gym", "Dorm", 100),
-    ("Dorm", "Admin", 110),
-    ("Admin", "Science", 90),
-    ("Science", "Gate", 120),
-    ("Library", "Admin", 150),  # shortcut that skips four stops
+LINE_A = ["Gate 1", "JSEC", "Leong Hall", "RBR", "Xavier", "Cervini", "LST"]
+LINE_B = [
+    "Arete",
+    "Xavier",
+    "Cervini",
+    "Ateneo High School",
+    "Moro Lorenzo",
+    "Bellarmine",
 ]
+
+# Expected moving seconds for each consecutive pair of stops on a line.
+LINE_A_MOVING = [60, 70, 50, 80, 55, 65, 75]
+LINE_B_MOVING = [70, 55, 60, 75, 65, 80]
+
+# Expected dwell seconds at each stop (boarding / alighting).
+DWELL = {
+    "Gate 1": 15,
+    "JSEC": 20,
+    "Leong Hall": 15,
+    "RBR": 10,
+    "Xavier": 25,
+    "Cervini": 20,
+    "LST": 15,
+    "Arete": 20,
+    "Ateneo High School": 15,
+    "Moro Lorenzo": 15,
+    "Bellarmine": 10,
+}
 
 # Undirected pedestrian walkways: (a, b, walking seconds).  Weights are
 # segment length / 1.2 m/s plus a penalty for stairs or road crossings.
+# Consecutive stops on each line are linked; Xavier and Cervini join the lines.
 WALKWAYS = [
-    ("LibraryEntrance", "QuadWalk", 95),
-    ("LibraryEntrance", "AdminWalk", 160),
-    ("QuadWalk", "CanteenWalk", 70),
-    ("AdminWalk", "ScienceWalk", 80),
-    ("CanteenWalk", "GymWalk", 60),
-    ("ScienceWalk", "GateWalk", 130),
-    ("GateWalk", "LibraryEntrance", 100),
-    ("QuadWalk", "AdminWalk", 90),
-    ("GymWalk", "DormWalk", 70),
-    ("DormWalk", "ScienceWalk", 90),
+    ("Gate 1", "JSEC", 90),
+    ("JSEC", "Leong Hall", 70),
+    ("Leong Hall", "RBR", 60),
+    ("RBR", "Xavier", 95),
+    ("Xavier", "Cervini", 80),
+    ("Cervini", "LST", 75),
+    ("LST", "Gate 1", 85),
+    ("Arete", "Xavier", 110),
+    ("Cervini", "Ateneo High School", 90),
+    ("Ateneo High School", "Moro Lorenzo", 70),
+    ("Moro Lorenzo", "Bellarmine", 65),
+    ("Bellarmine", "Arete", 100),
 ]
 
-STOPS = [
-    Stop("Gate", "North", "Gate", "GateWalk"),
-    Stop("Library", "North", "Library", "LibraryEntrance"),
-    Stop("Quad", "Central", "Quad", "QuadWalk"),
-    Stop("Canteen", "Central", "Canteen", "CanteenWalk"),
-    Stop("Admin", "Central", "Admin", "AdminWalk"),
-    Stop("Gym", "South", "Gym", "GymWalk"),
-    Stop("Dorm", "South", "Dorm", "DormWalk"),
-    Stop("Science", "South", "Science", "ScienceWalk"),
-]
+
+def _lines_for(label: str) -> tuple[str, ...]:
+    lines = []
+    if label in LINE_A:
+        lines.append("Line A")
+    if label in LINE_B:
+        lines.append("Line B")
+    return tuple(lines)
+
+
+# One Stop record per unique label, remembering every line that serves it.
+_STOP_LABELS = list(dict.fromkeys(LINE_A + LINE_B))
+STOPS = [Stop(label, _lines_for(label), label) for label in _STOP_LABELS]
 
 VEHICLES = [
-    Vehicle("E-Jeep 1", "Library"),
-    Vehicle("E-Jeep 2", "Canteen"),
-    Vehicle("E-Jeep 3", "Science"),
+    Vehicle("E-Jeep A1", "Line A", "JSEC"),
+    Vehicle("E-Jeep A2", "Line A", "Xavier"),
+    Vehicle("E-Jeep B1", "Line B", "Arete"),
+    Vehicle("E-Jeep B2", "Line B", "Moro Lorenzo"),
 ]
 
 # The illustrative times from the proposal's worked example.  These are kept
@@ -66,15 +95,32 @@ WORKED_EXAMPLE = {
 }
 
 
+def _build_line_graph(labels: list[str], moving: list[int]) -> SparseGraph:
+    """Build a directed cycle where w(u, v) = moving(u, v) + dwell(v)."""
+    graph = SparseGraph(directed=True)
+    for label in labels:
+        graph.add_vertex(label)
+    for index, label in enumerate(labels):
+        target = labels[(index + 1) % len(labels)]
+        graph.add_edge(
+            graph.index_of(label),
+            graph.index_of(target),
+            moving[index] + DWELL[target],
+        )
+    return graph
+
+
 def build_system() -> TransitSystem:
     """Construct and seed the full prototype system."""
-    road = SparseGraph(directed=True)
+    line_graphs = {
+        "Line A": _build_line_graph(LINE_A, LINE_A_MOVING),
+        "Line B": _build_line_graph(LINE_B, LINE_B_MOVING),
+    }
+
     walk = SparseGraph(directed=False)
-    for source, target, seconds in ROAD_SEGMENTS:
-        road.add_edge(road.add_vertex(source), road.add_vertex(target), seconds)
     for a, b, seconds in WALKWAYS:
         walk.add_edge(walk.add_vertex(a), walk.add_vertex(b), seconds)
-    # Ensure every walk vertex referenced by a stop exists.
     for stop in STOPS:
         walk.add_vertex(stop.walk_vertex)
-    return TransitSystem(road, walk, STOPS, VEHICLES)
+
+    return TransitSystem(line_graphs, walk, STOPS, VEHICLES)

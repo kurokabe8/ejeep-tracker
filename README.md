@@ -42,6 +42,17 @@ Two components share one graph model:
 
 ![GUI screenshot](docs/gui_screenshot.png)
 
+## Lines served
+
+| Line | Stops (in travel order) |
+|---|---|
+| **Line A** | Gate 1 → JSEC → Leong Hall → RBR → Xavier → Cervini → LST |
+| **Line B** | Arete → Xavier → Cervini → Ateneo High School → Moro Lorenzo → Bellarmine |
+
+**Xavier** and **Cervini** are shared by both lines. Each line is its own
+directed cycle, so a vehicle's Dijkstra sweep only reaches stops on its own
+line — a jeep on Line A never claims to serve a Line B-only stop.
+
 ## Quick start
 
 Requires **Python 3.10+**. No third-party packages — standard library only.
