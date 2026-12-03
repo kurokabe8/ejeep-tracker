@@ -68,7 +68,9 @@ python -m unittest discover -s tests -v    # test suite
 
 **Windows:** just double-click **`Open UI.bat`**.
 
-In the UI: pick a location, set a walking budget, then click **Recommend stop**.
+In the UI: pick a **line** (Line A or Line B), then pick a **stop** on that
+line — the stop list changes with the line — set a walking budget, then click
+**Recommend stop**.
 
 ## Project layout
 

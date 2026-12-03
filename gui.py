@@ -24,9 +24,10 @@ class TransitApp:
         self.root = root
         self.system = system
         self.root.title("Campus Transit at a Glance - E-Jeep Stop Recommender")
-        self.root.geometry("860x620")
+        self.root.geometry("1000x640")
         self.root.configure(bg=LIGHT)
 
+        self.line = tk.StringVar(value="Line A")
         self.location = tk.StringVar(value="Gate 1")
         self.budget = tk.IntVar(value=360)
         self.status = tk.StringVar(value="Ready. Click 'Refresh arrivals' to compute ETAs.")
@@ -55,25 +56,34 @@ class TransitApp:
         frame = ttk.LabelFrame(self.root, text=" Rider query ", padding=12)
         frame.pack(fill="x", padx=18, pady=(16, 8))
 
-        ttk.Label(frame, text="Your location:").grid(row=0, column=0, sticky="w")
-        locations = [stop.label for stop in self.system.stops]
-        location_menu = ttk.Combobox(
-            frame, textvariable=self.location, values=locations, state="readonly", width=24
+        ttk.Label(frame, text="Line:").grid(row=0, column=0, sticky="w")
+        line_menu = ttk.Combobox(
+            frame, textvariable=self.line,
+            values=["Line A", "Line B"], state="readonly", width=9,
         )
-        location_menu.grid(row=0, column=1, padx=8, sticky="w")
+        line_menu.grid(row=0, column=1, padx=8, sticky="w")
+        line_menu.bind("<<ComboboxSelected>>", self._on_line_change)
 
-        ttk.Label(frame, text="Walking budget (seconds):").grid(row=0, column=2, padx=(20, 0))
+        ttk.Label(frame, text="Your stop:").grid(row=0, column=2, padx=(18, 0), sticky="w")
+        self.location_menu = ttk.Combobox(
+            frame, textvariable=self.location,
+            values=self._locations_for_line(self.line.get()),
+            state="readonly", width=20,
+        )
+        self.location_menu.grid(row=0, column=3, padx=8, sticky="w")
+
+        ttk.Label(frame, text="Budget (s):").grid(row=0, column=4, padx=(18, 0), sticky="w")
         ttk.Spinbox(
             frame, from_=60, to=1200, increment=30,
-            textvariable=self.budget, width=8,
-        ).grid(row=0, column=3, padx=8, sticky="w")
+            textvariable=self.budget, width=6,
+        ).grid(row=0, column=5, padx=8, sticky="w")
 
         ttk.Button(
             frame, text="Refresh arrivals", command=self.on_refresh
-        ).grid(row=0, column=4, padx=(24, 6))
+        ).grid(row=0, column=6, padx=(20, 0))
 
         action_bar = ttk.Frame(frame)
-        action_bar.grid(row=1, column=0, columnspan=5, pady=(10, 0), sticky="w")
+        action_bar.grid(row=1, column=0, columnspan=7, pady=(10, 0), sticky="w")
         ttk.Button(
             action_bar, text="Recommend stop", command=self.on_recommend
         ).pack(side="left", padx=(0, 8))
@@ -81,33 +91,46 @@ class TransitApp:
             action_bar, text="Show worked example", command=self.on_example
         ).pack(side="left")
 
+    def _locations_for_line(self, line: str) -> list[str]:
+        """Stops served by the selected line (shared stops appear in both)."""
+        return [stop.label for stop in self.system.stops if line in stop.lines]
+
+    def _on_line_change(self, _event=None) -> None:
+        stops = self._locations_for_line(self.line.get())
+        self.location_menu.configure(values=stops)
+        if stops and self.location.get() not in stops:
+            self.location.set(stops[0])
+
     def _build_results(self) -> None:
         frame = ttk.LabelFrame(self.root, text=" Recommended stops ", padding=12)
         frame.pack(fill="both", expand=True, padx=18, pady=8)
+        frame.rowconfigure(0, weight=1)
+        frame.columnconfigure(0, weight=1)
 
-        columns = ("rank", "stop", "walk", "wait", "score", "vehicle")
+        columns = ("rank", "stop", "line", "walk", "wait", "score", "vehicle")
         self.tree = ttk.Treeview(frame, columns=columns, show="headings", height=12)
         for column, heading, width in (
             ("rank", "#", 45),
-            ("stop", "Stop", 120),
-            ("walk", "Walk (s)", 100),
-            ("wait", "Wait (s)", 100),
-            ("score", "Score (s)", 110),
-            ("vehicle", "Best vehicle", 150),
+            ("stop", "Stop", 115),
+            ("line", "Line(s)", 115),
+            ("walk", "Walk (s)", 95),
+            ("wait", "Wait (s)", 95),
+            ("score", "Score (s)", 95),
+            ("vehicle", "Best vehicle", 135),
         ):
             self.tree.heading(column, text=heading)
-            self.tree.column(column, width=width, anchor="center")
+            self.tree.column(column, width=width, anchor="center", stretch=True)
         self.tree.tag_configure("best", background="#DDF2F1")
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
-        self.tree.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        scrollbar.grid(row=0, column=1, sticky="ns")
 
         self.detail = tk.Label(
             frame, textvariable=self.status, anchor="w", justify="left",
             font=("Consolas", 10), bg=LIGHT,
         )
-        self.detail.pack(fill="x", pady=(10, 0))
+        self.detail.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(10, 0))
 
     def _build_footer(self) -> None:
         tk.Label(
@@ -136,11 +159,14 @@ class TransitApp:
         results = self.system.recommend(self.location.get(), budget_seconds=budget)
         self._clear_tree()
         for index, rec in enumerate(results):
+            stop = self.system.stop_by_label.get(rec.stop_label)
+            lines_text = " & ".join(stop.lines) if stop else ""
             self.tree.insert(
                 "", "end",
                 values=(
-                    rec.rank, rec.stop_label, f"{rec.walk_seconds:.0f}",
-                    f"{rec.wait_seconds:.0f}", f"{rec.score:.0f}", rec.best_vehicle,
+                    rec.rank, rec.stop_label, lines_text,
+                    f"{rec.walk_seconds:.0f}", f"{rec.wait_seconds:.0f}",
+                    f"{rec.score:.0f}", rec.best_vehicle,
                 ),
                 tags=("best",) if index == 0 else (),
             )
@@ -168,7 +194,7 @@ class TransitApp:
         for rank, (label, w, e, score) in enumerate(rows, start=1):
             self.tree.insert(
                 "", "end",
-                values=(rank, f"Stop {label}", f"{w:.0f}", f"{e:.0f}",
+                values=(rank, f"Stop {label}", "\u2014", f"{w:.0f}", f"{e:.0f}",
                         f"{score:.0f}", "best vehicle"),
                 tags=("best",) if rank == 1 else (),
             )
