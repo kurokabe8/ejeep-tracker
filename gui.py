@@ -28,9 +28,9 @@ class TransitApp:
         self.root.configure(bg=LIGHT)
 
         self.line = tk.StringVar(value="Line A")
-        self.location = tk.StringVar(value="JSEC")
-        self.target = tk.StringVar(value="Xavier")
-        self.budget = tk.IntVar(value=360)
+        self.location = tk.StringVar(value="Xavier")
+        self.target = tk.StringVar(value="Cervini")
+        self.budget = tk.IntVar(value=600)
         self.status = tk.StringVar(
             value="Pick a line, your stop and a target, then click 'Find best option'."
         )

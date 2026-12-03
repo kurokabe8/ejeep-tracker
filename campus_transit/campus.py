@@ -1,14 +1,23 @@
 """Ateneo Loyola Heights campus network used by the prototype.
 
-Two e-jeep lines run on the campus:
+Two e-jeep lines run on the campus.  The station order and the approximate
+riding times between consecutive stations were supplied by the project team:
 
-    Line A: Gate 1 -> JSEC -> Leong Hall -> RBR -> Xavier -> Cervini -> LST
-    Line B: Arete -> Xavier -> Cervini -> Ateneo High School ->
-            Moro Lorenzo -> Bellarmine
+    Line A: Xavier -> Cervini (20s) -> LST (80s) -> Gate 1 (180s) ->
+            JSEC (160s) -> Leong Hall (200s) -> Xavier (120s)
+    Line B: Xavier -> Cervini (20s) -> Ateneo High School (120s) ->
+            Moro Lorenzo (30s) -> Bellarmine (200s) -> Arete (150s) ->
+            Xavier (130s)
 
-Xavier and Cervini are served by both lines.  Each line is a directed cycle in
-the order the jeeps travel.  Segment times are illustrative so the algorithms
-can be demonstrated end to end without a live GPS feed.
+Xavier and Cervini are served by both lines.  A jeep dwells about 10 seconds
+at every station, so the cost of an edge (u, v) is riding_time(u, v) + dwell(v),
+which is exactly what a rider experiences before the doors open at v.
+
+Walking times are *derived*, not typed: walking is about 4.5 times slower than
+riding the same segment (1.2 m/s on foot against roughly 20 km/h for the jeep),
+so walk_time(u, v) = riding_time(u, v) * WALK_MULTIPLIER.  If measured walking
+times become available they can replace the derivation below without touching
+the algorithms.
 """
 
 from __future__ import annotations
@@ -16,52 +25,45 @@ from __future__ import annotations
 from .model import Stop, TransitSystem, Vehicle
 from .structures import SparseGraph
 
-LINE_A = ["Gate 1", "JSEC", "Leong Hall", "RBR", "Xavier", "Cervini", "LST"]
-LINE_B = [
-    "Arete",
-    "Xavier",
-    "Cervini",
-    "Ateneo High School",
-    "Moro Lorenzo",
-    "Bellarmine",
-]
+LINE_A = ["Xavier", "Cervini", "LST", "Gate 1", "JSEC", "Leong Hall"]
+# Riding seconds for each consecutive pair, closing the loop back to Xavier.
+LINE_A_MOVING = [20, 80, 180, 160, 200, 120]
 
-# Expected moving seconds for each consecutive pair of stops on a line.
-LINE_A_MOVING = [60, 70, 50, 80, 55, 65, 75]
-LINE_B_MOVING = [70, 55, 60, 75, 65, 80]
+LINE_B = ["Xavier", "Cervini", "Ateneo High School", "Moro Lorenzo", "Bellarmine", "Arete"]
+LINE_B_MOVING = [20, 120, 30, 200, 150, 130]
 
-# Expected dwell seconds at each stop (boarding / alighting).
-DWELL = {
-    "Gate 1": 15,
-    "JSEC": 20,
-    "Leong Hall": 15,
-    "RBR": 10,
-    "Xavier": 25,
-    "Cervini": 20,
-    "LST": 15,
-    "Arete": 20,
-    "Ateneo High School": 15,
-    "Moro Lorenzo": 15,
-    "Bellarmine": 10,
-}
+# Every station costs about 10 seconds of boarding/alighting time.
+DWELL_SECONDS = 10
 
-# Undirected pedestrian walkways: (a, b, walking seconds).  Weights are
-# segment length / 1.2 m/s plus a penalty for stairs or road crossings.
-# Consecutive stops on each line are linked; Xavier and Cervini join the lines.
-WALKWAYS = [
-    ("Gate 1", "JSEC", 240),
-    ("JSEC", "Leong Hall", 210),
-    ("Leong Hall", "RBR", 190),
-    ("RBR", "Xavier", 260),
-    ("Xavier", "Cervini", 230),
-    ("Cervini", "LST", 200),
-    ("LST", "Gate 1", 250),
-    ("Arete", "Xavier", 280),
-    ("Cervini", "Ateneo High School", 240),
-    ("Ateneo High School", "Moro Lorenzo", 210),
-    ("Moro Lorenzo", "Bellarmine", 190),
-    ("Bellarmine", "Arete", 260),
-]
+# Walking is roughly 4.5x slower than riding: 1.2 m/s on foot versus ~20 km/h.
+WALK_MULTIPLIER = 4.5
+
+
+def _derive_walkways(labels: list[str], moving: list[int]) -> list[tuple[str, str, int]]:
+    """Turn each riding segment into an undirected walking time."""
+    walkways = []
+    count = len(labels)
+    for index, seconds in enumerate(moving):
+        a = labels[index]
+        b = labels[(index + 1) % count]
+        walkways.append((a, b, round(seconds * WALK_MULTIPLIER)))
+    return walkways
+
+
+def _unique(edges: list[tuple[str, str, int]]) -> list[tuple[str, str, int]]:
+    """Drop duplicates (Xavier-Cervini belongs to both lines)."""
+    seen = set()
+    unique_edges = []
+    for a, b, seconds in edges:
+        key = frozenset((a, b))
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_edges.append((a, b, seconds))
+    return unique_edges
+
+
+WALKWAYS = _unique(_derive_walkways(LINE_A, LINE_A_MOVING) + _derive_walkways(LINE_B, LINE_B_MOVING))
 
 
 def _lines_for(label: str) -> tuple[str, ...]:
@@ -96,7 +98,7 @@ WORKED_EXAMPLE = {
 
 
 def _build_line_graph(labels: list[str], moving: list[int]) -> SparseGraph:
-    """Build a directed cycle where w(u, v) = moving(u, v) + dwell(v)."""
+    """Build a directed cycle where w(u, v) = riding(u, v) + dwell(v)."""
     graph = SparseGraph(directed=True)
     for label in labels:
         graph.add_vertex(label)
@@ -105,7 +107,7 @@ def _build_line_graph(labels: list[str], moving: list[int]) -> SparseGraph:
         graph.add_edge(
             graph.index_of(label),
             graph.index_of(target),
-            moving[index] + DWELL[target],
+            moving[index] + DWELL_SECONDS,
         )
     return graph
 

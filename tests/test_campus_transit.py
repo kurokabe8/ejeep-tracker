@@ -231,7 +231,7 @@ class TestEndToEnd(unittest.TestCase):
             count()
 
     def test_budget_filter_uses_binary_search(self) -> None:
-        stops = self.system.budget_filter("Line A", 1000)
+        stops = self.system.budget_filter("Line A", 10000)
         on_line_a = [s for s in self.system.stops if "Line A" in s.lines]
         self.assertEqual(len(stops), len(on_line_a))
         count()
@@ -267,9 +267,13 @@ class TestTripPlan(unittest.TestCase):
         self.system = build_system()
 
     def test_ride_time_matches_line_segments(self) -> None:
-        # JSEC -> Leong Hall = 70s moving + 15s dwell at Leong Hall.
+        # Xavier -> Cervini = 20s riding + 10s dwell at Cervini.
         self.assertAlmostEqual(
-            self.system.ride_seconds("Line A", "JSEC", "Leong Hall"), 85
+            self.system.ride_seconds("Line A", "Xavier", "Cervini"), 30
+        )
+        # JSEC -> Leong Hall = 200s riding + 10s dwell at Leong Hall.
+        self.assertAlmostEqual(
+            self.system.ride_seconds("Line A", "JSEC", "Leong Hall"), 210
         )
         self.assertEqual(self.system.ride_seconds("Line A", "Xavier", "Xavier"), 0)
         count()

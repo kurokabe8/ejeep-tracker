@@ -46,12 +46,23 @@ Two components share one graph model:
 
 | Line | Stops (in travel order) |
 |---|---|
-| **Line A** | Gate 1 → JSEC → Leong Hall → RBR → Xavier → Cervini → LST |
-| **Line B** | Arete → Xavier → Cervini → Ateneo High School → Moro Lorenzo → Bellarmine |
+| **Line A** | Xavier → Cervini (20s) → LST (80s) → Gate 1 (180s) → JSEC (160s) → Leong Hall (200s) → Xavier (120s) |
+| **Line B** | Xavier → Cervini (20s) → Ateneo High School (120s) → Moro Lorenzo (30s) → Bellarmine (200s) → Arete (150s) → Xavier (130s) |
 
 **Xavier** and **Cervini** are shared by both lines. Each line is its own
 directed cycle, so a vehicle's Dijkstra sweep only reaches stops on its own
 line — a jeep on Line A never claims to serve a Line B-only stop.
+
+### Where the numbers come from
+
+- **Riding times** between consecutive stations: supplied by the project team
+  (the values in parentheses above).
+- **Dwell**: every station costs about **10 s** to board and alight, so an edge
+  costs `riding(u, v) + 10`.
+- **Walking times** are **derived, not typed**: walking is about 4.5× slower
+  than riding (1.2 m/s on foot versus roughly 20 km/h), so
+  `walk(u, v) = riding(u, v) × 4.5`. Replace the derivation with measured
+  walking times and no algorithm changes.
 
 ## Quick start
 
