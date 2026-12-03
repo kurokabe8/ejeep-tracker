@@ -11,7 +11,17 @@ from typing import Any, Iterable, Iterator
 
 
 class BinaryMinHeap:
-    """Array-backed binary min-heap of ``(key, value)`` entries.
+    """Array-backed binary min-heap, **1-indexed** to match the lecture.
+
+    The course slides store the root at ``A[1]`` and give::
+
+        Parent(i) = floor(i / 2)
+        Left(i)   = 2i
+        Right(i)  = 2i + 1
+
+    Slot 0 is therefore an unused sentinel, kept so those formulas hold
+    verbatim in the code.  (Python lists are 0-indexed, so the 0-indexed
+    variant would shift every formula by one; this form is the lecture's.)
 
     Invariants
     ----------
@@ -25,51 +35,49 @@ class BinaryMinHeap:
     """
 
     def __init__(self, items: Iterable[tuple[float, Any]] | None = None) -> None:
-        # Entries are (key, insertion_sequence, value).  The sequence is a
-        # tiebreaker so equal keys never require comparing values and the heap
-        # is stable in insertion order.
-        self._data: list[tuple[float, int, Any]] = []
+        # A[0] is the sentinel; real entries live at A[1..n].
+        self._data: list[Any] = [None]
         self._sequence = 0
         self.comparisons = 0
         if items is not None:
             self.heapify(items)
 
     def __len__(self) -> int:
-        return len(self._data)
+        return len(self._data) - 1
 
     def is_empty(self) -> bool:
-        return not self._data
+        return len(self._data) == 1
 
     def peek(self) -> tuple[float, Any]:
-        if not self._data:
+        if self.is_empty():
             raise IndexError("peek from an empty min-heap")
-        key, _, value = self._data[0]
+        key, _, value = self._data[1]
         return key, value
 
     def insert(self, key: float, value: Any = None) -> None:
-        """Insert one entry and sift it up.  O(log n)."""
+        """Insert at the next free slot, then sift up.  O(log n)."""
         self._data.append((key, self._sequence, value))
         self._sequence += 1
         self._sift_up(len(self._data) - 1)
 
     def extract_min(self) -> tuple[float, Any]:
-        """Remove and return the smallest entry as ``(key, value)``.  O(log n)."""
-        if not self._data:
+        """Return the root, move the last leaf into A[1], sift down.  O(log n)."""
+        if self.is_empty():
             raise IndexError("extract-min from an empty min-heap")
-        key, _, value = self._data[0]
+        key, _, value = self._data[1]
         last = self._data.pop()
-        if self._data:
-            self._data[0] = last
-            self._sift_down(0)
+        if len(self._data) > 1:
+            self._data[1] = last
+            self._sift_down(1)
         return key, value
 
     def heapify(self, items: Iterable[tuple[float, Any]]) -> None:
         """Bottom-up heap construction in O(n), not O(n log n)."""
-        self._data = []
+        self._data = [None]
         for key, value in items:
             self._data.append((key, self._sequence, value))
             self._sequence += 1
-        for index in range(len(self._data) // 2 - 1, -1, -1):
+        for index in range(len(self._data) // 2, 0, -1):
             self._sift_down(index)
 
     def _below(self, a: int, b: int) -> bool:
@@ -80,22 +88,22 @@ class BinaryMinHeap:
         )
 
     def _sift_up(self, index: int) -> None:
-        while index > 0:
-            parent = (index - 1) // 2
+        while index > 1:
+            parent = index // 2          # lecture: Parent(i) = floor(i / 2)
             if not self._below(index, parent):
                 break
             self._data[parent], self._data[index] = self._data[index], self._data[parent]
             index = parent
 
     def _sift_down(self, index: int) -> None:
-        size = len(self._data)
+        last_index = len(self._data) - 1
         while True:
-            left = 2 * index + 1
-            right = left + 1
+            left = 2 * index             # lecture: Left(i) = 2i
+            right = 2 * index + 1        # lecture: Right(i) = 2i + 1
             smallest = index
-            if left < size and self._below(left, smallest):
+            if left <= last_index and self._below(left, smallest):
                 smallest = left
-            if right < size and self._below(right, smallest):
+            if right <= last_index and self._below(right, smallest):
                 smallest = right
             if smallest == index:
                 break

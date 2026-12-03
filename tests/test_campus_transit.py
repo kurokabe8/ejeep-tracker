@@ -69,6 +69,19 @@ class TestBinaryMinHeap(unittest.TestCase):
             self.assertEqual(len(mine), len(reference))
             count()
 
+    def test_one_indexed_layout_matches_lecture_formulas(self) -> None:
+        # Lecture (Module 4, p35): root at A[1], Parent(i) = floor(i/2),
+        # Left(i) = 2i, Right(i) = 2i + 1.
+        heap = BinaryMinHeap([(5, "e"), (1, "a"), (4, "d"), (2, "b"), (3, "c")])
+        data = heap._data
+        self.assertIsNone(data[0])                 # slot 0 is the sentinel
+        self.assertEqual(len(heap), len(data) - 1)  # length excludes the sentinel
+        for index in range(2, len(data)):
+            parent = index // 2                    # Parent(i) = floor(i/2)
+            self.assertLessEqual(data[parent][0], data[index][0])
+            count()
+        self.assertEqual(heap.peek()[0], 1)
+
     def test_invalid_operations(self) -> None:
         with self.assertRaises(IndexError):
             BinaryMinHeap().extract_min()
