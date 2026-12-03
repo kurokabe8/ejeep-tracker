@@ -69,13 +69,25 @@ def main(argv: list[str] | None = None) -> int:
     print_section("2. WORKED EXAMPLE (from project proposal)")
     print_worked_example()
 
-    print_section("3. END-TO-END SYSTEM (illustrative campus network)")
+    print_section("3. WAIT-VS-WALK TRIP PLAN (illustrative campus network)")
     for line, graph in system.line_graphs.items():
         print(f"{line}: {graph.vertex_count} stops, {graph.edge_count} road edges")
     print("Walk vertices:", system.walk_graph.vertex_count,
           "| Walk edges:", system.walk_graph.edge_count)
-    for location in ("Gate 1", "Xavier", "Arete"):
-        print_recommendations(system, location, 6 * 60)
+    for line, origin, target in (
+        ("Line A", "JSEC", "Xavier"),
+        ("Line B", "Arete", "Bellarmine"),
+    ):
+        options = system.plan(origin, target, line, 6 * 60)
+        print(f"\n{line}: {origin} -> {target} (budget 360 s)")
+        for rank, option in enumerate(options[:4], start=1):
+            marker = "  <-- recommended" if rank == 1 else ""
+            print(f"  #{rank} {option.summary()}{marker}")
+    print("\nAdvancing every jeep one stop changes these numbers:")
+    system.advance_vehicles()
+    options = system.plan("JSEC", "Xavier", "Line A", 6 * 60)
+    for rank, option in enumerate(options[:3], start=1):
+        print(f"  #{rank} {option.summary()}")
 
     print_section("4. BINARY-SEARCH BUDGET FILTER (Line A)")
     affordable = system.budget_filter("Line A", 200)

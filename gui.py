@@ -1,9 +1,9 @@
 """Tkinter graphical interface for Campus Transit at a Glance.
 
-The UI is intentionally simple: pick a location and a walking budget, refresh
-vehicle positions, and read a ranked list of stops with the walk/wait breakdown
-that produced each recommendation.  No map toolkit or network dependency is
-required, so the program runs anywhere Python's standard library is available.
+The rider picks a line, an origin stop and a target stop.  The app then lists
+every way to reach the target - wait where you are, walk to another stop and
+board there, or walk all the way - and recommends the fastest, with the
+walk/wait/ride breakdown that produced the answer.
 """
 
 from __future__ import annotations
@@ -23,17 +23,22 @@ class TransitApp:
     def __init__(self, root: tk.Tk, system: TransitSystem) -> None:
         self.root = root
         self.system = system
-        self.root.title("Campus Transit at a Glance - E-Jeep Stop Recommender")
-        self.root.geometry("1000x640")
+        self.root.title("Campus Transit at a Glance - E-Jeep Tracker")
+        self.root.geometry("1120x700")
         self.root.configure(bg=LIGHT)
 
         self.line = tk.StringVar(value="Line A")
-        self.location = tk.StringVar(value="Gate 1")
+        self.location = tk.StringVar(value="JSEC")
+        self.target = tk.StringVar(value="Xavier")
         self.budget = tk.IntVar(value=360)
-        self.status = tk.StringVar(value="Ready. Click 'Refresh arrivals' to compute ETAs.")
+        self.status = tk.StringVar(
+            value="Pick a line, your stop and a target, then click 'Find best option'."
+        )
+        self.banner = tk.StringVar(value="No query yet.")
 
         self._build_header()
         self._build_controls()
+        self._build_banner()
         self._build_results()
         self._build_footer()
 
@@ -48,13 +53,13 @@ class TransitApp:
         ).pack(anchor="w", padx=18, pady=(12, 0))
         tk.Label(
             header,
-            text="Graph-based real-time e-jeep tracking and optimal stop recommendation",
+            text="Should you wait for the next jeep, or walk?",
             fg="#B9D7DE", bg=NAVY, font=("Segoe UI", 10),
         ).pack(anchor="w", padx=18, pady=(2, 10))
 
     def _build_controls(self) -> None:
-        frame = ttk.LabelFrame(self.root, text=" Rider query ", padding=12)
-        frame.pack(fill="x", padx=18, pady=(16, 8))
+        frame = ttk.LabelFrame(self.root, text=" Trip ", padding=12)
+        frame.pack(fill="x", padx=18, pady=(14, 8))
 
         ttk.Label(frame, text="Line:").grid(row=0, column=0, sticky="w")
         line_menu = ttk.Combobox(
@@ -68,27 +73,34 @@ class TransitApp:
         self.location_menu = ttk.Combobox(
             frame, textvariable=self.location,
             values=self._locations_for_line(self.line.get()),
-            state="readonly", width=20,
+            state="readonly", width=18,
         )
         self.location_menu.grid(row=0, column=3, padx=8, sticky="w")
 
-        ttk.Label(frame, text="Budget (s):").grid(row=0, column=4, padx=(18, 0), sticky="w")
-        ttk.Spinbox(
-            frame, from_=60, to=1200, increment=30,
-            textvariable=self.budget, width=6,
-        ).grid(row=0, column=5, padx=8, sticky="w")
+        ttk.Label(frame, text="Target:").grid(row=0, column=4, padx=(18, 0), sticky="w")
+        self.target_menu = ttk.Combobox(
+            frame, textvariable=self.target,
+            values=self._locations_for_line(self.line.get()),
+            state="readonly", width=18,
+        )
+        self.target_menu.grid(row=0, column=5, padx=8, sticky="w")
 
-        ttk.Button(
-            frame, text="Refresh arrivals", command=self.on_refresh
-        ).grid(row=0, column=6, padx=(20, 0))
+        ttk.Label(frame, text="Max walk (s):").grid(row=0, column=6, padx=(18, 0), sticky="w")
+        ttk.Spinbox(
+            frame, from_=0, to=1800, increment=30,
+            textvariable=self.budget, width=6,
+        ).grid(row=0, column=7, padx=8, sticky="w")
 
         action_bar = ttk.Frame(frame)
-        action_bar.grid(row=1, column=0, columnspan=7, pady=(10, 0), sticky="w")
+        action_bar.grid(row=1, column=0, columnspan=8, pady=(10, 0), sticky="w")
         ttk.Button(
-            action_bar, text="Recommend stop", command=self.on_recommend
+            action_bar, text="Find best option", command=self.on_plan
         ).pack(side="left", padx=(0, 8))
         ttk.Button(
-            action_bar, text="Show worked example", command=self.on_example
+            action_bar, text="Advance jeeps", command=self.on_advance
+        ).pack(side="left", padx=(0, 8))
+        ttk.Button(
+            action_bar, text="Worked example", command=self.on_example
         ).pack(side="left")
 
     def _locations_for_line(self, line: str) -> list[str]:
@@ -98,25 +110,37 @@ class TransitApp:
     def _on_line_change(self, _event=None) -> None:
         stops = self._locations_for_line(self.line.get())
         self.location_menu.configure(values=stops)
-        if stops and self.location.get() not in stops:
+        self.target_menu.configure(values=stops)
+        if self.location.get() not in stops:
             self.location.set(stops[0])
+        if self.target.get() not in stops or self.target.get() == self.location.get():
+            self.target.set(stops[-1])
+
+    def _build_banner(self) -> None:
+        self.banner_label = tk.Label(
+            self.root, textvariable=self.banner, bg=TEAL, fg="white",
+            font=("Segoe UI", 12, "bold"), anchor="w", justify="left",
+            padx=14, pady=10, wraplength=1040,
+        )
+        self.banner_label.pack(fill="x", padx=18, pady=(4, 8))
 
     def _build_results(self) -> None:
-        frame = ttk.LabelFrame(self.root, text=" Recommended stops ", padding=12)
+        frame = ttk.LabelFrame(self.root, text=" All options, fastest first ", padding=12)
         frame.pack(fill="both", expand=True, padx=18, pady=8)
         frame.rowconfigure(0, weight=1)
         frame.columnconfigure(0, weight=1)
 
-        columns = ("rank", "stop", "line", "walk", "wait", "score", "vehicle")
-        self.tree = ttk.Treeview(frame, columns=columns, show="headings", height=12)
+        columns = ("rank", "action", "stop", "walk", "wait", "ride", "total", "vehicle")
+        self.tree = ttk.Treeview(frame, columns=columns, show="headings", height=11)
         for column, heading, width in (
-            ("rank", "#", 45),
-            ("stop", "Stop", 115),
-            ("line", "Line(s)", 115),
-            ("walk", "Walk (s)", 95),
-            ("wait", "Wait (s)", 95),
-            ("score", "Score (s)", 95),
-            ("vehicle", "Best vehicle", 135),
+            ("rank", "#", 40),
+            ("action", "Action", 105),
+            ("stop", "Stop", 130),
+            ("walk", "Walk (s)", 85),
+            ("wait", "Wait (s)", 85),
+            ("ride", "Ride (s)", 85),
+            ("total", "Total (s)", 85),
+            ("vehicle", "Jeep", 105),
         ):
             self.tree.heading(column, text=heading)
             self.tree.column(column, width=width, anchor="center", stretch=True)
@@ -128,57 +152,81 @@ class TransitApp:
 
         self.detail = tk.Label(
             frame, textvariable=self.status, anchor="w", justify="left",
-            font=("Consolas", 10), bg=LIGHT,
+            font=("Consolas", 9), bg=LIGHT, wraplength=1040,
         )
         self.detail.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(10, 0))
 
     def _build_footer(self) -> None:
         tk.Label(
             self.root,
-            text="Alipis, Bartolo | MSYS 30 Final Project | heap + hash map + Dijkstra + merge sort + binary search",
+            text="Alipis, Bartolo | MSYS 30 | heap - hash map - Dijkstra - BFS - merge sort - binary search",
             fg="#5C6B75", bg=LIGHT, font=("Segoe UI", 9),
-        ).pack(side="bottom", pady=(0, 8))
+        ).pack(side="bottom", pady=(0, 6))
 
     # ------------------------------------------------------------------
     # Event handlers
     # ------------------------------------------------------------------
-    def on_refresh(self) -> None:
-        self.system.refresh_arrivals()
-        self.status.set(
-            f"Arrival table refreshed: {len(list(self.system.eta_table.items()))} "
-            f"(vehicle, stop) ETAs computed with one Dijkstra sweep per vehicle."
-        )
-
-    def on_recommend(self) -> None:
+    def on_plan(self) -> None:
+        origin = self.location.get()
+        target = self.target.get()
+        line = self.line.get()
+        if origin == target:
+            self.banner.set("Your stop and target are the same - pick a different target.")
+            self.status.set("No trip to plan.")
+            return
         try:
             budget = float(self.budget.get())
         except (ValueError, tk.TclError):
-            self.status.set("Invalid walking budget - enter a number of seconds.")
+            self.banner.set("Invalid maximum walking time.")
             return
-        self.system.refresh_arrivals()
-        results = self.system.recommend(self.location.get(), budget_seconds=budget)
+
+        options = self.system.plan(origin, target, line, budget_seconds=budget)
         self._clear_tree()
-        for index, rec in enumerate(results):
-            stop = self.system.stop_by_label.get(rec.stop_label)
-            lines_text = " & ".join(stop.lines) if stop else ""
+        if not options:
+            self.banner.set("No route found within the walking budget.")
+            self.status.set("Increase the max walk time or choose another target.")
+            return
+
+        for index, option in enumerate(options):
             self.tree.insert(
                 "", "end",
                 values=(
-                    rec.rank, rec.stop_label, lines_text,
-                    f"{rec.walk_seconds:.0f}", f"{rec.wait_seconds:.0f}",
-                    f"{rec.score:.0f}", rec.best_vehicle,
+                    index + 1, option.action, option.stop_label,
+                    f"{option.walk_seconds:.0f}", f"{option.wait_seconds:.0f}",
+                    f"{option.ride_seconds:.0f}", f"{option.total:.0f}",
+                    option.best_vehicle or "-",
                 ),
                 tags=("best",) if index == 0 else (),
             )
-        if results:
-            first = results[0]
-            self.status.set(
-                f"Best: {first.stop_label} (score {first.score:.0f}s = "
-                f"walk {first.walk_seconds:.0f}s + wait {first.wait_seconds:.0f}s). "
-                f"Ranked by stable merge sort; {len(self.system.vehicles)} vehicles compared."
+
+        best = options[0]
+        waiting = next((o for o in options if o.action == "Wait at"), None)
+        if best.action == "Wait at":
+            text = (
+                f"STAY at {origin} - about {best.total:.0f}s "
+                f"(wait {best.wait_seconds:.0f}s + ride {best.ride_seconds:.0f}s)"
             )
+        elif best.action == "Walk directly to":
+            text = f"WALK straight to {target} - {best.total:.0f}s (skip the jeep)"
         else:
-            self.status.set("No stop reachable within the walking budget.")
+            text = (
+                f"WALK to {best.stop_label} - about {best.total:.0f}s "
+                f"(walk {best.walk_seconds:.0f}s + wait {best.wait_seconds:.0f}s "
+                f"+ ride {best.ride_seconds:.0f}s)"
+            )
+            if waiting and waiting.total - best.total >= 1:
+                text += f"   saves {waiting.total - best.total:.0f}s vs waiting at {origin}"
+        self.banner.set(text)
+
+        self.status.set(
+            f"{origin} -> {target} on {line}. {len(options)} options ranked by stable "
+            f"merge sort; walk times from one Dijkstra sweep, ride times from one "
+            f"reverse-graph Dijkstra, {len(self.system.vehicles)} jeeps compared via hash lookups."
+        )
+
+    def on_advance(self) -> None:
+        self.system.advance_vehicles()
+        self.on_plan()
 
     def on_example(self) -> None:
         self._clear_tree()
@@ -194,13 +242,15 @@ class TransitApp:
         for rank, (label, w, e, score) in enumerate(rows, start=1):
             self.tree.insert(
                 "", "end",
-                values=(rank, f"Stop {label}", "\u2014", f"{w:.0f}", f"{e:.0f}",
-                        f"{score:.0f}", "best vehicle"),
+                values=(rank, "Walk to", f"Stop {label}", f"{w:.0f}", f"{e:.0f}",
+                        "-", f"{score:.0f}", "-"),
                 tags=("best",) if rank == 1 else (),
             )
-        self.status.set(
-            "Worked example: B (200s) beats the nearer A (275s); D pruned by the 300s budget."
+        self.banner.set(
+            "Worked example (from the proposal): B (200s) beats the nearer A (275s); "
+            "D is pruned by the 300s budget."
         )
+        self.status.set("Illustrative times from the project proposal, not the live campus graph.")
 
     def _clear_tree(self) -> None:
         for item in self.tree.get_children():

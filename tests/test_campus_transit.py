@@ -262,6 +262,52 @@ class TestEndToEnd(unittest.TestCase):
         count()
 
 
+class TestTripPlan(unittest.TestCase):
+    def setUp(self) -> None:
+        self.system = build_system()
+
+    def test_ride_time_matches_line_segments(self) -> None:
+        # JSEC -> Leong Hall = 70s moving + 15s dwell at Leong Hall.
+        self.assertAlmostEqual(
+            self.system.ride_seconds("Line A", "JSEC", "Leong Hall"), 85
+        )
+        self.assertEqual(self.system.ride_seconds("Line A", "Xavier", "Xavier"), 0)
+        count()
+
+    def test_plan_is_sorted_with_one_recommendation(self) -> None:
+        options = self.system.plan("JSEC", "Xavier", "Line A", 360)
+        self.assertTrue(options)
+        totals = [option.total for option in options]
+        self.assertEqual(totals, sorted(totals))
+        self.assertEqual(sum(1 for option in options if option.is_recommended), 1)
+        self.assertTrue(options[0].is_recommended)
+        self.assertTrue(any(option.action == "Wait at" for option in options))
+        count()
+
+    def test_zero_budget_leaves_only_waiting(self) -> None:
+        options = self.system.plan("JSEC", "Xavier", "Line A", 0)
+        self.assertEqual([option.action for option in options], ["Wait at"])
+        count()
+
+    def test_target_never_offered_as_walk_then_ride(self) -> None:
+        options = self.system.plan("JSEC", "Xavier", "Line A", 1200)
+        walk_to_target = [
+            o for o in options if o.action == "Walk to" and o.stop_label == "Xavier"
+        ]
+        self.assertEqual(walk_to_target, [])
+        count()
+
+    def test_advance_vehicles_moves_every_jeep(self) -> None:
+        before = [vehicle.vertex_label for vehicle in self.system.vehicles]
+        self.system.advance_vehicles()
+        after = [vehicle.vertex_label for vehicle in self.system.vehicles]
+        self.assertNotEqual(before, after)
+        for vehicle, old, new in zip(self.system.vehicles, before, after):
+            labels = self.system.line_graphs[vehicle.line].labels
+            self.assertEqual(labels[(labels.index(old) + 1) % len(labels)], new)
+            count()
+
+
 def tearDownModule() -> None:
     print(f"\nTotal differential/assertion checks executed: {CHECKS:,}")
 

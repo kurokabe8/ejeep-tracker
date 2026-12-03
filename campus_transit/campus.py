@@ -49,18 +49,18 @@ DWELL = {
 # segment length / 1.2 m/s plus a penalty for stairs or road crossings.
 # Consecutive stops on each line are linked; Xavier and Cervini join the lines.
 WALKWAYS = [
-    ("Gate 1", "JSEC", 90),
-    ("JSEC", "Leong Hall", 70),
-    ("Leong Hall", "RBR", 60),
-    ("RBR", "Xavier", 95),
-    ("Xavier", "Cervini", 80),
-    ("Cervini", "LST", 75),
-    ("LST", "Gate 1", 85),
-    ("Arete", "Xavier", 110),
-    ("Cervini", "Ateneo High School", 90),
-    ("Ateneo High School", "Moro Lorenzo", 70),
-    ("Moro Lorenzo", "Bellarmine", 65),
-    ("Bellarmine", "Arete", 100),
+    ("Gate 1", "JSEC", 240),
+    ("JSEC", "Leong Hall", 210),
+    ("Leong Hall", "RBR", 190),
+    ("RBR", "Xavier", 260),
+    ("Xavier", "Cervini", 230),
+    ("Cervini", "LST", 200),
+    ("LST", "Gate 1", 250),
+    ("Arete", "Xavier", 280),
+    ("Cervini", "Ateneo High School", 240),
+    ("Ateneo High School", "Moro Lorenzo", 210),
+    ("Moro Lorenzo", "Bellarmine", 190),
+    ("Bellarmine", "Arete", 260),
 ]
 
 

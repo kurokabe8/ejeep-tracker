@@ -16,7 +16,7 @@ from .algorithms import (
     upper_bound,
 )
 from .campus import build_system
-from .model import Recommendation, Stop, TransitSystem, Vehicle
+from .model import Recommendation, Stop, TransitSystem, TripOption, Vehicle
 from .structures import BinaryMinHeap, ChainedHashTable, SparseGraph
 
 __all__ = [

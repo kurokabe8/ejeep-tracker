@@ -68,6 +68,35 @@ class Recommendation:
         )
 
 
+@dataclass
+class TripOption:
+    """One way to reach the target: wait, walk to a stop, or walk all the way.
+
+    ``total = walk + wait + ride`` and the smallest total is the recommended
+    course of action.
+    """
+
+    action: str          # "Wait at", "Walk to", or "Walk directly to"
+    stop_label: str      # where the rider boards (or the destination)
+    walk_seconds: float
+    wait_seconds: float
+    ride_seconds: float
+    total: float
+    best_vehicle: str
+    is_recommended: bool = False
+
+    def summary(self) -> str:
+        parts = []
+        if self.walk_seconds:
+            parts.append(f"walk {self.walk_seconds:.0f}s")
+        if self.wait_seconds:
+            parts.append(f"wait {self.wait_seconds:.0f}s")
+        if self.ride_seconds:
+            parts.append(f"ride {self.ride_seconds:.0f}s")
+        breakdown = " + ".join(parts) if parts else "0s"
+        return f"{self.action} {self.stop_label}: {self.total:.0f}s ({breakdown})"
+
+
 class TransitSystem:
     """The shared graph model plus the two solution components."""
 
@@ -98,6 +127,9 @@ class TransitSystem:
 
         # Per-line sorted arrays of (walking_time, stop_label), cached once.
         self._zone_cache: ChainedHashTable = ChainedHashTable()
+
+        # Reversed line graphs so ride time to a target is one Dijkstra sweep.
+        self._reverse_cache: ChainedHashTable = ChainedHashTable()
 
     # ------------------------------------------------------------------
     # Weight seeding and online updates
@@ -261,6 +293,140 @@ class TransitSystem:
         labels = [stop.label for stop in ordered]
         index = binary_search_recursive(labels, stop_label)
         return ordered[index] if index >= 0 else None
+
+    # ------------------------------------------------------------------
+    # Wait-vs-walk trip planning (origin stop + target stop)
+    # ------------------------------------------------------------------
+    def advance_vehicles(self) -> None:
+        """Move every jeep one stop forward on its line (tracker simulation)."""
+        for vehicle in self.vehicles:
+            labels = self.line_graphs[vehicle.line].labels
+            current = labels.index(vehicle.vertex_label)
+            vehicle.vertex_label = labels[(current + 1) % len(labels)]
+
+    def _reverse_graph(self, line: str) -> SparseGraph:
+        """Lazily build and cache the reversed line graph.
+
+        One Dijkstra from the target on the reversed graph yields the ride time
+        from *every* stop to the target, which is O((V+E) log V) once instead
+        of one sweep per candidate stop.
+        """
+        graph = self.line_graphs[line]
+        cached = self._reverse_cache.get(line)
+        if cached is not None:
+            return cached
+        reverse = SparseGraph(directed=True)
+        for label in graph.labels:
+            reverse.add_vertex(label)
+        for source in range(graph.vertex_count):
+            for target, weight in graph.neighbors(source):
+                reverse.add_edge(target, source, weight)
+        self._reverse_cache.put(line, reverse)
+        return reverse
+
+    def ride_seconds(self, line: str, source: str, target: str) -> float:
+        """Ride time from ``source`` to ``target`` along one line. O((V+E)logV)."""
+        if source == target:
+            return 0.0
+        reverse = self._reverse_graph(line)
+        distances, _ = dijkstra(reverse, reverse.index_of(target))
+        return distances[reverse.index_of(source)]
+
+    def _best_wait(self, stop_label: str, line: str) -> tuple[float, str]:
+        best_wait = float("inf")
+        best_vehicle = ""
+        for vehicle in self.vehicles:
+            if vehicle.line != line:
+                continue
+            eta = self.eta_table.get((vehicle.name, stop_label), float("inf"))
+            if eta < best_wait:
+                best_wait = eta
+                best_vehicle = vehicle.name
+        return best_wait, best_vehicle
+
+    def plan(
+        self,
+        origin: str,
+        target: str,
+        line: str,
+        budget_seconds: float = DEFAULT_BUDGET_SECONDS,
+    ) -> list[TripOption]:
+        """Enumerate every way to reach ``target`` and rank them by total time.
+
+        Each option is walk + wait + ride:
+          * "Wait at" the origin stop (walk = 0), then ride;
+          * "Walk to" another stop on the line, wait there, then ride;
+          * "Walk directly to" the target, skipping the jeep entirely.
+
+        Candidate stops are pruned to the walking budget with a binary search
+        over the sorted walking times, then the survivors are ranked with a
+        stable merge sort.  Cost: O((V+E) log V) per Dijkstra plus O(n log n).
+        """
+        if origin not in self.line_graphs[line].labels:
+            raise ValueError(f"{origin!r} is not on {line}")
+        if target not in self.line_graphs[line].labels:
+            raise ValueError(f"{target!r} is not on {line}")
+
+        self.refresh_arrivals()
+
+        walk_index = self.walk_graph.index_of(self.stop_by_label.get(origin).walk_vertex)
+        walk_distances, _ = dijkstra(self.walk_graph, walk_index)
+
+        line_stops = [stop for stop in self.stops if line in stop.lines]
+
+        # Binary search the budget over walking times sorted by merge sort.
+        rows = merge_sort(
+            [(walk_distances[self.walk_graph.index_of(s.walk_vertex)], s) for s in line_stops],
+            key=lambda row: row[0],
+        )
+        times = [row[0] for row in rows]
+        cutoff = upper_bound(times, budget_seconds)
+        reachable = [rows[i][1] for i in range(cutoff + 1)]
+
+        options: list[TripOption] = []
+
+        # Option 1: stay put at the origin and wait for the next jeep.
+        wait, vehicle = self._best_wait(origin, line)
+        ride = self.ride_seconds(line, origin, target)
+        if wait < float("inf") and ride < float("inf"):
+            options.append(
+                TripOption("Wait at", origin, 0.0, wait, ride, wait + ride, vehicle)
+            )
+
+        # Option 2: walk to another stop on the line, wait, then ride.
+        for stop in reachable:
+            if stop.label == origin:
+                continue  # that is exactly the "Wait at" option
+            if stop.label == target:
+                continue  # walking to the target needs no jeep; handled below
+            walk_time = walk_distances[self.walk_graph.index_of(stop.walk_vertex)]
+            stop_wait, stop_vehicle = self._best_wait(stop.label, line)
+            stop_ride = self.ride_seconds(line, stop.label, target)
+            if stop_wait == float("inf") or stop_ride == float("inf"):
+                continue
+            options.append(
+                TripOption(
+                    "Walk to", stop.label, walk_time, stop_wait, stop_ride,
+                    walk_time + stop_wait + stop_ride, stop_vehicle,
+                )
+            )
+
+        # Option 3: skip the jeep and walk straight to the target.
+        direct_walk = walk_distances[self.walk_graph.index_of(
+            self.stop_by_label.get(target).walk_vertex
+        )]
+        if direct_walk <= budget_seconds:
+            options.append(
+                TripOption("Walk directly to", target, direct_walk, 0.0, 0.0,
+                           direct_walk, "")
+            )
+
+        ranked = merge_sort(
+            options, key=lambda option: (option.total, option.wait_seconds, option.stop_label)
+        )
+        if ranked:
+            ranked[0].is_recommended = True
+        return ranked
 
     def explain_heap(self, keys: list[float]) -> list[float]:
         """Extract all keys from a fresh heap: sorts ascending, O(n log n)."""

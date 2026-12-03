@@ -68,9 +68,11 @@ python -m unittest discover -s tests -v    # test suite
 
 **Windows:** just double-click **`Open UI.bat`**.
 
-In the UI: pick a **line** (Line A or Line B), then pick a **stop** on that
-line — the stop list changes with the line — set a walking budget, then click
-**Recommend stop**.
+In the UI: pick a **line**, a **your stop** and a **target stop**, set the
+maximum you're willing to walk, then click **Find best option**. The app shows
+a recommendation banner (**STAY** or **WALK to …**) and a table of every option
+ranked by `walk + wait + ride`. **Advance jeeps** moves the fleet one stop and
+re-scores, showing how the advice changes as the tracker updates.
 
 ## Project layout
 
