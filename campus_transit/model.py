@@ -17,7 +17,6 @@ from dataclasses import dataclass
 
 from .algorithms import (
     binary_search_recursive,
-    bfs_reachable,
     dijkstra,
     exponential_moving_average,
     merge_sort,
@@ -28,7 +27,6 @@ from .structures import ChainedHashTable, SparseGraph
 WALKING_SPEED_MPS = 1.2
 DEFAULT_BUDGET_SECONDS = 6 * 60
 DEFAULT_ALPHA = 0.3
-DEFAULT_TOP_K = 3
 
 
 @dataclass
@@ -47,25 +45,6 @@ class Stop:
     label: str
     lines: tuple[str, ...]
     walk_vertex: str
-
-
-@dataclass
-class Recommendation:
-    """One ranked candidate stop with its score breakdown."""
-
-    stop_label: str
-    walk_seconds: float
-    wait_seconds: float
-    score: float
-    best_vehicle: str
-    rank: int = 0
-
-    def summary(self) -> str:
-        return (
-            f"#{self.rank} {self.stop_label}: score={self.score:.0f}s "
-            f"(walk {self.walk_seconds:.0f}s + wait {self.wait_seconds:.0f}s "
-            f"via {self.best_vehicle})"
-        )
 
 
 @dataclass
@@ -187,25 +166,8 @@ class TransitSystem:
                     )
 
     # ------------------------------------------------------------------
-    # Solution 2: walking graph, snap, candidate filter
+    # Solution 2: walking times and the candidate filter
     # ------------------------------------------------------------------
-    def snap_to_walk_graph(self, location_label: str) -> int:
-        """Resolve a rider's location to a walk-graph vertex.
-
-        A stop label maps to its walkway vertex in O(1); an unknown label is
-        refined by BFS to the nearest reachable labelled vertex, O(V + E).
-        """
-        stop = self.stop_by_label.get(location_label)
-        if stop is not None:
-            return self.walk_graph.index_of(stop.walk_vertex)
-        if self.walk_graph._index.get(location_label) is not None:
-            return self.walk_graph.index_of(location_label)
-        anchor = self.walk_graph.index_of(self.stops[0].walk_vertex)
-        for vertex in bfs_reachable(self.walk_graph, anchor):
-            if location_label in self.walk_graph.labels[vertex]:
-                return vertex
-        return anchor
-
     def _zone_sorted(self, zone: str) -> list[tuple[float, str]]:
         cached = self._zone_cache.get(zone)
         if cached is not None:
@@ -226,59 +188,6 @@ class TransitSystem:
         rows = merge_sort(rows, key=lambda row: row[0])
         self._zone_cache.put(zone, rows)
         return rows
-
-    # ------------------------------------------------------------------
-    # Stop recommendation
-    # ------------------------------------------------------------------
-    def recommend(
-        self,
-        location: str,
-        budget_seconds: float = DEFAULT_BUDGET_SECONDS,
-        top_k: int = DEFAULT_TOP_K,
-    ) -> list[Recommendation]:
-        """Return the top-ranked reachable stops by walk + best ETA.
-
-        Full query cost: O((V + E) log V) for the pedestrian run, O(log n) for
-        the budget filter, O(K) hash lookups per candidate, and O(n log n) for
-        the stable merge sort.
-        """
-        source = self.snap_to_walk_graph(location)
-        distances, _ = dijkstra(self.walk_graph, source)
-
-        candidates: list[Recommendation] = []
-        for stop in self.stops:
-            walk_vertex = self.walk_graph.index_of(stop.walk_vertex)
-            walk_time = distances[walk_vertex]
-            if walk_time > budget_seconds:
-                continue  # unreachable within the walking budget
-
-            best_wait = float("inf")
-            best_vehicle = ""
-            for vehicle in self.vehicles:
-                eta = self.eta_table.get((vehicle.name, stop.label), float("inf"))
-                if eta < best_wait:
-                    best_wait = eta
-                    best_vehicle = vehicle.name
-
-            if best_wait == float("inf"):
-                continue  # no vehicle on any line serves this stop
-
-            candidates.append(
-                Recommendation(
-                    stop_label=stop.label,
-                    walk_seconds=walk_time,
-                    wait_seconds=best_wait,
-                    score=walk_time + best_wait,
-                    best_vehicle=best_vehicle,
-                )
-            )
-
-        ranked = merge_sort(
-            candidates, key=lambda rec: (rec.score, rec.wait_seconds, rec.stop_label)
-        )
-        for index, record in enumerate(ranked[:top_k], start=1):
-            record.rank = index
-        return ranked[:top_k]
 
     def budget_filter(self, zone: str, budget_seconds: float) -> list[str]:
         """Demonstrate binary search on a cached per-line array.  O(log n)."""
@@ -427,10 +336,3 @@ class TransitSystem:
         if ranked:
             ranked[0].is_recommended = True
         return ranked
-
-    def explain_heap(self, keys: list[float]) -> list[float]:
-        """Extract all keys from a fresh heap: sorts ascending, O(n log n)."""
-        from .structures import BinaryMinHeap
-
-        heap = BinaryMinHeap((key, None) for key in keys)
-        return [heap.extract_min()[0] for _ in range(len(heap))]

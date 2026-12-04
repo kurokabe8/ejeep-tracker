@@ -12,11 +12,10 @@ from .algorithms import (
     exponential_moving_average,
     linear_search,
     merge_sort,
-    reconstruct_path,
     upper_bound,
 )
 from .campus import build_system
-from .model import Recommendation, Stop, TransitSystem, TripOption, Vehicle
+from .model import Stop, TransitSystem, TripOption, Vehicle
 from .structures import BinaryMinHeap, ChainedHashTable, SparseGraph
 
 __all__ = [
@@ -25,7 +24,6 @@ __all__ = [
     "SparseGraph",
     "dijkstra",
     "bfs_reachable",
-    "reconstruct_path",
     "merge_sort",
     "binary_search",
     "binary_search_recursive",
@@ -35,6 +33,5 @@ __all__ = [
     "TransitSystem",
     "Vehicle",
     "Stop",
-    "Recommendation",
     "build_system",
 ]

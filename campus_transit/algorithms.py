@@ -78,23 +78,6 @@ def dijkstra(graph: SparseGraph, source: int) -> tuple[list[float], list[int | N
     return distances, predecessors
 
 
-def reconstruct_path(
-    predecessors: list[int | None], source: int, target: int
-) -> list[int]:
-    """Walk predecessors back from ``target`` to ``source``.  O(V) worst case."""
-    path: list[int] = []
-    current: int | None = target
-    while current is not None:
-        path.append(current)
-        if current == source:
-            break
-        current = predecessors[current]
-    if path[-1] != source:
-        return []
-    path.reverse()
-    return path
-
-
 # --------------------------------------------------------------------------
 # Sorting and searching
 # --------------------------------------------------------------------------

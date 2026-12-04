@@ -232,17 +232,6 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual(len(list(self.system.eta_table.items())), expected)
         count()
 
-    def test_recommendations_sorted_and_explainable(self) -> None:
-        self.system.refresh_arrivals()
-        results = self.system.recommend("Gate 1", budget_seconds=360)
-        self.assertTrue(results)
-        scores = [rec.score for rec in results]
-        self.assertEqual(scores, sorted(scores))
-        for rec in results:
-            self.assertAlmostEqual(rec.score, rec.walk_seconds + rec.wait_seconds)
-            self.assertTrue(rec.best_vehicle)
-            count()
-
     def test_budget_filter_uses_binary_search(self) -> None:
         stops = self.system.budget_filter("Line A", 10000)
         on_line_a = [s for s in self.system.stops if "Line A" in s.lines]

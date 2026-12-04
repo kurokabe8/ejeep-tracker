@@ -37,17 +37,6 @@ def print_worked_example() -> None:
     print("  -> The nearest stop (A) is NOT the best; B wins with the shortest wait.")
 
 
-def print_recommendations(system: TransitSystem, location: str, budget: float) -> None:
-    system.refresh_arrivals()
-    results = system.recommend(location, budget_seconds=budget)
-    print(f"\nLocation: {location}  |  walking budget: {budget:.0f} s")
-    if not results:
-        print("  No stop is reachable within the walking budget.")
-        return
-    for rec in results:
-        print("  " + rec.summary())
-
-
 def print_structures_demo() -> None:
     heap = BinaryMinHeap([(5, "e"), (1, "a"), (4, "d"), (2, "b"), (3, "c")])
     extracted = [heap.extract_min()[1] for _ in range(len(heap))]

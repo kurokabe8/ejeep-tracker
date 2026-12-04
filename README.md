@@ -95,7 +95,7 @@ campus_transit/
   campus.py       campus graph data + worked example
   cli.py          deterministic command-line demo
 gui.py            Tkinter interface
-tests/            unittest suite (16 tests, 31,845 differential checks)
+tests/            unittest suite (22 tests, 31,856 differential checks)
 ```
 
 ## Data structures and algorithms
@@ -157,8 +157,8 @@ Boundary and randomized differential testing against trusted references
 (`heapq`, `dict`, `bisect`, `sorted`, Bellman–Ford):
 
 ```
-Ran 16 tests — OK
-31,845 differential/assertion checks
+Ran 22 tests — OK
+31,856 differential/assertion checks
 ```
 
 ## License
