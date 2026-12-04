@@ -11,7 +11,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from campus_transit.campus import WORKED_EXAMPLE, build_system
+from campus_transit.campus import build_system
 from campus_transit.model import TransitSystem
 
 NAVY = "#0F2A47"
@@ -99,9 +99,6 @@ class TransitApp:
         ttk.Button(
             action_bar, text="Advance jeeps", command=self.on_advance
         ).pack(side="left", padx=(0, 8))
-        ttk.Button(
-            action_bar, text="Worked example", command=self.on_example
-        ).pack(side="left")
 
     def _locations_for_line(self, line: str) -> list[str]:
         """Stops served by the selected line (shared stops appear in both)."""
@@ -227,30 +224,6 @@ class TransitApp:
     def on_advance(self) -> None:
         self.system.advance_vehicles()
         self.on_plan()
-
-    def on_example(self) -> None:
-        self._clear_tree()
-        walk = WORKED_EXAMPLE["walk_seconds"]
-        eta = WORKED_EXAMPLE["best_eta_seconds"]
-        budget = WORKED_EXAMPLE["budget_seconds"]
-        rows = [
-            (label, walk[label], eta[label], walk[label] + eta[label])
-            for label in ("A", "B", "C", "D")
-            if walk[label] <= budget
-        ]
-        rows.sort(key=lambda row: row[3])
-        for rank, (label, w, e, score) in enumerate(rows, start=1):
-            self.tree.insert(
-                "", "end",
-                values=(rank, "Walk to", f"Stop {label}", f"{w:.0f}", f"{e:.0f}",
-                        "-", f"{score:.0f}", "-"),
-                tags=("best",) if rank == 1 else (),
-            )
-        self.banner.set(
-            "Worked example (from the proposal): B (200s) beats the nearer A (275s); "
-            "D is pruned by the 300s budget."
-        )
-        self.status.set("Illustrative times from the project proposal, not the live campus graph.")
 
     def _clear_tree(self) -> None:
         for item in self.tree.get_children():
