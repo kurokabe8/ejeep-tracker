@@ -1,11 +1,3 @@
-"""Correctness tests for Ejeep Tracker.
-
-Run with:  python -m unittest discover -s tests -v
-The tests use randomized differential testing against Python's trusted
-references (heapq, dict, bisect, sorted, Bellman-Ford) plus deterministic
-end-to-end checks of the worked example from the proposal.
-"""
-
 from __future__ import annotations
 
 import heapq
@@ -16,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from campus_transit.algorithms import (  # noqa: E402
+from campus_transit.algorithms import (
     binary_search,
     binary_search_recursive,
     bfs_reachable,
@@ -26,8 +18,8 @@ from campus_transit.algorithms import (  # noqa: E402
     merge_sort,
     upper_bound,
 )
-from campus_transit.campus import WORKED_EXAMPLE, build_system  # noqa: E402
-from campus_transit.structures import (  # noqa: E402
+from campus_transit.campus import WORKED_EXAMPLE, build_system
+from campus_transit.structures import (
     BinaryMinHeap,
     ChainedHashTable,
     SparseGraph,
@@ -70,14 +62,12 @@ class TestBinaryMinHeap(unittest.TestCase):
             count()
 
     def test_one_indexed_layout_matches_lecture_formulas(self) -> None:
-        # Lecture (Module 4, p35): root at A[1], Parent(i) = floor(i/2),
-        # Left(i) = 2i, Right(i) = 2i + 1.
         heap = BinaryMinHeap([(5, "e"), (1, "a"), (4, "d"), (2, "b"), (3, "c")])
         data = heap._data
-        self.assertIsNone(data[0])                 # slot 0 is the sentinel
-        self.assertEqual(len(heap), len(data) - 1)  # length excludes the sentinel
+        self.assertIsNone(data[0])
+        self.assertEqual(len(heap), len(data) - 1)
         for index in range(2, len(data)):
-            parent = index // 2                    # Parent(i) = floor(i/2)
+            parent = index // 2
             self.assertLessEqual(data[parent][0], data[index][0])
             count()
         self.assertEqual(heap.peek()[0], 1)
@@ -93,7 +83,7 @@ class TestBinaryMinHeap(unittest.TestCase):
 class TestChainedHashTable(unittest.TestCase):
     def test_matches_dict_under_random_ops(self) -> None:
         rng = random.Random(SEED + 2)
-        table = ChainedHashTable(capacity=2)  # force many resizes/collisions
+        table = ChainedHashTable(capacity=2)
         reference: dict[int, int] = {}
         for _ in range(4000):
             key = rng.randint(0, 300)
@@ -161,7 +151,7 @@ class TestDijkstra(unittest.TestCase):
         graph = SparseGraph(directed=True)
         for label in ("A", "B", "C", "D"):
             graph.add_vertex(label)
-        # Two alternative routes to D: direct (expensive) and via C (cheap).
+
         graph.add_edge(0, 3, 10)
         graph.add_edge(0, 1, 1)
         graph.add_edge(1, 2, 1)
@@ -179,7 +169,7 @@ class TestSortingAndSearching(unittest.TestCase):
             result = merge_sort(records, key=lambda row: row[0])
             self.assertEqual(result, sorted(records, key=lambda row: row[0]))
             count()
-            # Stability: equal-key records keep original relative order.
+
             for key in {row[0] for row in records}:
                 left = [r[1] for r in records if r[0] == key]
                 right = [r[1] for r in result if r[0] == key]
@@ -221,8 +211,7 @@ class TestEndToEnd(unittest.TestCase):
 
     def test_refresh_populates_all_vehicle_stop_pairs(self) -> None:
         self.system.refresh_arrivals()
-        # A vehicle reaches every stop on ITS OWN line, and a shared stop is
-        # reached by the vehicles of both lines that serve it.
+
         expected = sum(
             1
             for vehicle in self.system.vehicles
@@ -258,7 +247,7 @@ class TestEndToEnd(unittest.TestCase):
         count()
 
     def test_gui_imports(self) -> None:
-        import gui  # noqa: F401
+        import gui
 
         self.assertTrue(hasattr(gui, "TransitApp"))
         count()
@@ -269,11 +258,10 @@ class TestTripPlan(unittest.TestCase):
         self.system = build_system()
 
     def test_ride_time_matches_line_segments(self) -> None:
-        # Xavier -> Cervini = 20s riding + 10s dwell at Cervini.
         self.assertAlmostEqual(
             self.system.ride_seconds("Line A", "Xavier", "Cervini"), 30
         )
-        # JSEC -> Leong Hall = 200s riding + 10s dwell at Leong Hall.
+
         self.assertAlmostEqual(
             self.system.ride_seconds("Line A", "JSEC", "Leong Hall"), 210
         )
@@ -316,7 +304,6 @@ class TestTripPlan(unittest.TestCase):
 
 def tearDownModule() -> None:
     print(f"\nTotal differential/assertion checks executed: {CHECKS:,}")
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

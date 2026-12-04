@@ -1,11 +1,3 @@
-"""Tkinter graphical interface for Ejeep Tracker.
-
-The rider picks a line, an origin stop and a target stop.  The app then lists
-every way to reach the target - wait where you are, walk to another stop and
-board there, or walk all the way - and recommends the fastest, with the
-walk/wait/ride breakdown that produced the answer.
-"""
-
 from __future__ import annotations
 
 import tkinter as tk
@@ -101,7 +93,6 @@ class TransitApp:
         ).pack(side="left", padx=(0, 8))
 
     def _locations_for_line(self, line: str) -> list[str]:
-        """Stops served by the selected line (shared stops appear in both)."""
         return [stop.label for stop in self.system.stops if line in stop.lines]
 
     def _on_line_change(self, _event=None) -> None:
@@ -160,9 +151,6 @@ class TransitApp:
             fg="#5C6B75", bg=LIGHT, font=("Segoe UI", 9),
         ).pack(side="bottom", pady=(0, 6))
 
-    # ------------------------------------------------------------------
-    # Event handlers
-    # ------------------------------------------------------------------
     def on_plan(self) -> None:
         origin = self.location.get()
         target = self.target.get()
@@ -234,7 +222,6 @@ def main() -> None:
     root = tk.Tk()
     TransitApp(root, build_system())
     root.mainloop()
-
 
 if __name__ == "__main__":
     main()

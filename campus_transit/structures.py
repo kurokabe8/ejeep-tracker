@@ -1,41 +1,10 @@
-"""Course data structures used by Ejeep Tracker.
-
-Everything here is implemented from scratch (no ``heapq`` / ``dict`` shortcuts in
-the algorithmic paths) so the cost of every operation is auditable.  Each class
-carries the invariant that makes its Big-O claim true.
-"""
-
 from __future__ import annotations
 
 from typing import Any, Iterable, Iterator
 
 
 class BinaryMinHeap:
-    """Array-backed binary min-heap, **1-indexed** to match the lecture.
-
-    The course slides store the root at ``A[1]`` and give::
-
-        Parent(i) = floor(i / 2)
-        Left(i)   = 2i
-        Right(i)  = 2i + 1
-
-    Slot 0 is therefore an unused sentinel, kept so those formulas hold
-    verbatim in the code.  (Python lists are 0-indexed, so the 0-indexed
-    variant would shift every formula by one; this form is the lecture's.)
-
-    Invariants
-    ----------
-    * The tree is complete, so its height is floor(log2(n)).
-    * Every parent key is <= the keys of its children.
-
-    Because the tree is complete and only the last slot is ever removed on
-    extract-min, sift-up/sift-down touch at most one root-to-leaf path:
-    O(log n) per insert and extract-min, O(1) for peek, O(n) space.
-    ``comparisons`` is an instrument counter used by the complexity benchmark.
-    """
-
     def __init__(self, items: Iterable[tuple[float, Any]] | None = None) -> None:
-        # A[0] is the sentinel; real entries live at A[1..n].
         self._data: list[Any] = [None]
         self._sequence = 0
         self.comparisons = 0
@@ -55,13 +24,11 @@ class BinaryMinHeap:
         return key, value
 
     def insert(self, key: float, value: Any = None) -> None:
-        """Insert at the next free slot, then sift up.  O(log n)."""
         self._data.append((key, self._sequence, value))
         self._sequence += 1
         self._sift_up(len(self._data) - 1)
 
     def extract_min(self) -> tuple[float, Any]:
-        """Return the root, move the last leaf into A[1], sift down.  O(log n)."""
         if self.is_empty():
             raise IndexError("extract-min from an empty min-heap")
         key, _, value = self._data[1]
@@ -72,7 +39,6 @@ class BinaryMinHeap:
         return key, value
 
     def heapify(self, items: Iterable[tuple[float, Any]]) -> None:
-        """Bottom-up heap construction in O(n), not O(n log n)."""
         self._data = [None]
         for key, value in items:
             self._data.append((key, self._sequence, value))
@@ -81,7 +47,6 @@ class BinaryMinHeap:
             self._sift_down(index)
 
     def _below(self, a: int, b: int) -> bool:
-        """True when entry ``a`` sorts before ``b`` by (key, sequence)."""
         self.comparisons += 1
         return (self._data[a][0], self._data[a][1]) < (
             self._data[b][0], self._data[b][1]
@@ -89,7 +54,7 @@ class BinaryMinHeap:
 
     def _sift_up(self, index: int) -> None:
         while index > 1:
-            parent = index // 2          # lecture: Parent(i) = floor(i / 2)
+            parent = index // 2
             if not self._below(index, parent):
                 break
             self._data[parent], self._data[index] = self._data[index], self._data[parent]
@@ -98,8 +63,8 @@ class BinaryMinHeap:
     def _sift_down(self, index: int) -> None:
         last_index = len(self._data) - 1
         while True:
-            left = 2 * index             # lecture: Left(i) = 2i
-            right = 2 * index + 1        # lecture: Right(i) = 2i + 1
+            left = 2 * index
+            right = 2 * index + 1
             smallest = index
             if left <= last_index and self._below(left, smallest):
                 smallest = left
@@ -112,14 +77,6 @@ class BinaryMinHeap:
 
 
 class ChainedHashTable:
-    """Hash table with separate chaining.
-
-    A key is hashed into one of ``capacity`` buckets; collisions are kept in a
-    small list at that bucket.  The table doubles when the load factor passes
-    0.75, so the average chain stays bounded and put/get/delete are O(1)
-    average-case (O(n) only in the degenerate all-collide case).
-    """
-
     DEFAULT_CAPACITY = 16
     MAX_LOAD_FACTOR = 0.75
 
@@ -137,11 +94,6 @@ class ChainedHashTable:
 
     @staticmethod
     def _hash(key: Any, capacity: int) -> int:
-        """Polynomial rolling hash, deterministic across runs.
-
-        Keys are short (a stop id or a (vehicle, stop) pair), so the key length
-        is a bounded constant and hashing is O(1) for our data.
-        """
         value = 0
         for char in repr(key):
             value = (value * 31 + ord(char)) & 0xFFFFFFFF
@@ -189,17 +141,10 @@ class ChainedHashTable:
         for key, value in old_items:
             self.put(key, value)
 
-
 _MISSING = object()
 
 
 class SparseGraph:
-    """Array-backed adjacency list: one vertex record with a neighbour map.
-
-    Space is O(V + E) instead of the O(V^2) an adjacency matrix would need,
-    which matters for the sparse (~30 vertices, ~40 edges) campus network.
-    """
-
     def __init__(self, directed: bool = True) -> None:
         self.directed = directed
         self.labels: list[str] = []
@@ -241,7 +186,6 @@ class SparseGraph:
                 reverse.put(source, weight)
 
     def neighbors(self, vertex: int) -> list[tuple[int, float]]:
-        """Return ``(neighbour_index, weight)`` pairs for a vertex."""
         return list(self._adjacency[vertex].items())
 
     def weight(self, source: int, target: int) -> float | None:

@@ -1,9 +1,3 @@
-"""Ejeep Tracker -- MSYS 30 final project.
-
-A graph-based e-jeep tracking and optimal stop recommendation prototype.
-All course data structures and algorithms are implemented from scratch.
-"""
-
 from .algorithms import (
     binary_search,
     binary_search_recursive,

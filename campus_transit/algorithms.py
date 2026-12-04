@@ -1,9 +1,3 @@
-"""Algorithms used by Ejeep Tracker.
-
-All routines are written against the course data structures in ``structures.py``
-so their complexity follows directly from the operations they call.
-"""
-
 from __future__ import annotations
 
 from collections import deque
@@ -15,16 +9,7 @@ T = TypeVar("T")
 K = TypeVar("K")
 
 
-# --------------------------------------------------------------------------
-# Graph algorithms
-# --------------------------------------------------------------------------
-
 def bfs_reachable(graph: SparseGraph, source: int) -> list[int]:
-    """Breadth-first search from ``source``; returns vertices in visit order.
-
-    A FIFO queue holds the frontier.  Each vertex is enqueued at most once, so
-    every edge is examined once: O(V + E) time, O(V) space.
-    """
     visited = [False] * graph.vertex_count
     order: list[int] = []
     queue: deque[int] = deque([source])
@@ -40,18 +25,6 @@ def bfs_reachable(graph: SparseGraph, source: int) -> list[int]:
 
 
 def dijkstra(graph: SparseGraph, source: int) -> tuple[list[float], list[int | None]]:
-    """Single-source shortest paths with a lazy-deletion binary min-heap.
-
-    Returns ``(distances, predecessors)``.  Unreachable vertices keep
-    ``float('inf')`` and predecessor ``None``.
-
-    The heap has no decrease-key operation, so relaxing an edge pushes a new
-    entry instead of updating an old one.  A stale entry is skipped when its
-    vertex is already settled; because edge weights are non-negative, a stale
-    entry can never hold a distance smaller than the settled one, so skipping
-    it is safe.  Each vertex is settled once and each edge relaxed once, with
-    O(log V) heap work per relaxation: O((V + E) log V) time, O(V) space.
-    """
     count = graph.vertex_count
     distances = [float("inf")] * count
     predecessors: list[int | None] = [None] * count
@@ -64,7 +37,7 @@ def dijkstra(graph: SparseGraph, source: int) -> tuple[list[float], list[int | N
     while not heap.is_empty():
         tentative, vertex = heap.extract_min()
         if settled[vertex]:
-            continue  # stale entry from lazy deletion
+            continue
         settled[vertex] = True
         for neighbour, weight in graph.neighbors(vertex):
             if settled[neighbour]:
@@ -73,29 +46,20 @@ def dijkstra(graph: SparseGraph, source: int) -> tuple[list[float], list[int | N
             if candidate < distances[neighbour]:
                 distances[neighbour] = candidate
                 predecessors[neighbour] = vertex
-                heap.insert(candidate, neighbour)  # lazy decrease-key
+                heap.insert(candidate, neighbour)
 
     return distances, predecessors
 
 
-# --------------------------------------------------------------------------
-# Sorting and searching
-# --------------------------------------------------------------------------
-
 def merge_sort(
     records: list[T], key: Callable[[T], K] | None = None, reverse: bool = False
 ) -> list[T]:
-    """Stable recursive merge sort.  O(n log n) time, O(n) auxiliary space.
 
-    Stability comes from taking the LEFT element when the two keys compare
-    equal, so records with equal scores keep their incoming tie-break order.
-    Unlike quicksort there is no bad pivot: the worst case is still O(n log n).
-    """
     if len(records) <= 1:
         return list(records)
 
     def sort_key(record: T) -> K:
-        return key(record) if key is not None else record  # type: ignore[return-value]
+        return key(record) if key is not None else record
 
     middle = len(records) // 2
     left = merge_sort(records[:middle], key, reverse)
@@ -110,9 +74,7 @@ def _merge(
     i = j = 0
     while i < len(left) and j < len(right):
         left_key, right_key = key(left[i]), key(right[j])
-        # Strict comparison: take from the RIGHT only when its key is strictly
-        # smaller.  On ties the LEFT record is taken first, which is what makes
-        # the sort stable (Python's sorted() behaves the same way).
+
         take_left = left_key <= right_key if not reverse else left_key >= right_key
         if take_left:
             merged.append(left[i])
@@ -126,7 +88,6 @@ def _merge(
 
 
 def binary_search(sorted_values: list[K], target: K) -> int:
-    """Iterative binary search; index of ``target`` or ``-1``.  O(log n)."""
     low, high = 0, len(sorted_values) - 1
     while low <= high:
         mid = (low + high) // 2
@@ -143,7 +104,7 @@ def binary_search(sorted_values: list[K], target: K) -> int:
 def binary_search_recursive(
     sorted_values: list[K], target: K, low: int = 0, high: int | None = None
 ) -> int:
-    """Recursive binary search (the course's recursive variant).  O(log n)."""
+
     if high is None:
         high = len(sorted_values) - 1
     if low > high:
@@ -158,11 +119,6 @@ def binary_search_recursive(
 
 
 def upper_bound(sorted_values: list[K], limit: K) -> int:
-    """Index of the last value <= ``limit``, or ``-1``.  O(log n).
-
-    This is what the walking-budget filter uses: the sorted stop array is
-    cut at the largest walking time the rider can afford.
-    """
     low, high = 0, len(sorted_values) - 1
     answer = -1
     while low <= high:
@@ -176,21 +132,16 @@ def upper_bound(sorted_values: list[K], limit: K) -> int:
 
 
 def linear_search(values: list[K], target: K) -> int:
-    """Baseline sequential search; index of ``target`` or ``-1``.  O(n)."""
     for index, value in enumerate(values):
         if value == target:
             return index
     return -1
 
 
-# --------------------------------------------------------------------------
-# Estimation helper
-# --------------------------------------------------------------------------
-
 def exponential_moving_average(
     previous: float, observed: float, alpha: float = 0.3
 ) -> float:
-    """x <- (1-alpha)x + alpha*observed.  O(1)."""
+
     if not 0.0 <= alpha <= 1.0:
         raise ValueError("alpha must be in [0, 1]")
     return (1.0 - alpha) * previous + alpha * observed

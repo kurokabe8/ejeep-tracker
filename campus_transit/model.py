@@ -1,16 +1,3 @@
-"""Ejeep Tracker -- domain model.
-
-Implements the two coupled components described in the project proposal:
-  1. Per-vehicle arrival estimation on a line's road graph (Dijkstra + heap).
-  2. Walking times and candidate filtering on the pedestrian graph (Dijkstra
-     + binary search), then ranking by stable merge sort.
-
-The fleet runs several lines (Line A, Line B).  Each line is its own directed
-cycle, and a stop may be served by more than one line (Xavier and Cervini are
-shared).  A vehicle's Dijkstra sweep runs over its own line only, so a jeep on
-Line A never pretends to reach a Line B-only stop.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -28,35 +15,28 @@ WALKING_SPEED_MPS = 1.2
 DEFAULT_BUDGET_SECONDS = 6 * 60
 DEFAULT_ALPHA = 0.3
 
-
 @dataclass
-class Vehicle:
-    """An e-jeep identified by name, the line it runs, and its current stop."""
 
+
+class Vehicle:
     name: str
     line: str
     vertex_label: str
 
-
 @dataclass
-class Stop:
-    """A stop label and the line(s) that serve it."""
 
+
+class Stop:
     label: str
     lines: tuple[str, ...]
     walk_vertex: str
 
-
 @dataclass
+
+
 class TripOption:
-    """One way to reach the target: wait, walk to a stop, or walk all the way.
-
-    ``total = walk + wait + ride`` and the smallest total is the recommended
-    course of action.
-    """
-
-    action: str          # "Wait at", "Walk to", or "Walk directly to"
-    stop_label: str      # where the rider boards (or the destination)
+    action: str
+    stop_label: str
     walk_seconds: float
     wait_seconds: float
     ride_seconds: float
@@ -77,8 +57,6 @@ class TripOption:
 
 
 class TransitSystem:
-    """The shared graph model plus the two solution components."""
-
     def __init__(
         self,
         line_graphs: dict[str, SparseGraph],
@@ -96,23 +74,16 @@ class TransitSystem:
         for stop in stops:
             self.stop_by_label.put(stop.label, stop)
 
-        # Moving time and dwell time are tracked separately (Subedi & Hong).
         self.moving_time: ChainedHashTable = ChainedHashTable()
         self.dwell_time: ChainedHashTable = ChainedHashTable()
         self._seed_weights()
 
-        # Arrival table keyed by (vehicle_name, stop_label).
         self.eta_table: ChainedHashTable = ChainedHashTable()
 
-        # Per-line sorted arrays of (walking_time, stop_label), cached once.
         self._zone_cache: ChainedHashTable = ChainedHashTable()
 
-        # Reversed line graphs so ride time to a target is one Dijkstra sweep.
         self._reverse_cache: ChainedHashTable = ChainedHashTable()
 
-    # ------------------------------------------------------------------
-    # Weight seeding and online updates
-    # ------------------------------------------------------------------
     def _seed_weights(self) -> None:
         for line, graph in self.line_graphs.items():
             for source in range(graph.vertex_count):
@@ -129,7 +100,7 @@ class TransitSystem:
         moving: float,
         dwell: float,
     ) -> None:
-        """Smooth the two components of an edge weight by an EMA.  O(1)."""
+
         graph = self.line_graphs[line]
         edge = (line, graph.index_of(source_label), graph.index_of(target_label))
         old_moving = self.moving_time.get(edge, 0.0)
@@ -139,18 +110,10 @@ class TransitSystem:
         self.moving_time.put(edge, new_moving)
         self.dwell_time.put(edge, new_dwell)
         graph.add_edge(edge[1], edge[2], new_moving + new_dwell)
-        # A changed walk/road weight invalidates the cached sorted stop arrays.
+
         self._zone_cache = ChainedHashTable()
 
-    # ------------------------------------------------------------------
-    # Solution 1: one Dijkstra sweep per vehicle per refresh
-    # ------------------------------------------------------------------
     def refresh_arrivals(self) -> None:
-        """Fill the arrival table with ETA(vehicle, stop) for every stop.
-
-        Cost is K * O((V + E) log V), independent of rider count, and the
-        result is shared by every query until the next refresh.
-        """
         self.eta_table = ChainedHashTable()
         for vehicle in self.vehicles:
             graph = self.line_graphs[vehicle.line]
@@ -165,9 +128,6 @@ class TransitSystem:
                         (vehicle.name, stop.label), distances[vertex]
                     )
 
-    # ------------------------------------------------------------------
-    # Solution 2: walking times and the candidate filter
-    # ------------------------------------------------------------------
     def _zone_sorted(self, zone: str) -> list[tuple[float, str]]:
         cached = self._zone_cache.get(zone)
         if cached is not None:
@@ -177,8 +137,6 @@ class TransitSystem:
         if not zone_stops:
             return []
 
-        # One Dijkstra from a representative vertex yields walking times to
-        # every stop on the line at once; then sort once and cache the array.
         origin = self.walk_graph.index_of(zone_stops[0].walk_vertex)
         distances, _ = dijkstra(self.walk_graph, origin)
         rows = [
@@ -190,36 +148,24 @@ class TransitSystem:
         return rows
 
     def budget_filter(self, zone: str, budget_seconds: float) -> list[str]:
-        """Demonstrate binary search on a cached per-line array.  O(log n)."""
         rows = self._zone_sorted(zone)
         walking_times = [row[0] for row in rows]
         last = upper_bound(walking_times, budget_seconds)
         return [rows[index][1] for index in range(last + 1)]
 
     def find_stop(self, stop_label: str) -> Stop | None:
-        """Recursive binary-search demo over labels sorted alphabetically."""
         ordered = merge_sort(self.stops, key=lambda stop: stop.label)
         labels = [stop.label for stop in ordered]
         index = binary_search_recursive(labels, stop_label)
         return ordered[index] if index >= 0 else None
 
-    # ------------------------------------------------------------------
-    # Wait-vs-walk trip planning (origin stop + target stop)
-    # ------------------------------------------------------------------
     def advance_vehicles(self) -> None:
-        """Move every jeep one stop forward on its line (tracker simulation)."""
         for vehicle in self.vehicles:
             labels = self.line_graphs[vehicle.line].labels
             current = labels.index(vehicle.vertex_label)
             vehicle.vertex_label = labels[(current + 1) % len(labels)]
 
     def _reverse_graph(self, line: str) -> SparseGraph:
-        """Lazily build and cache the reversed line graph.
-
-        One Dijkstra from the target on the reversed graph yields the ride time
-        from *every* stop to the target, which is O((V+E) log V) once instead
-        of one sweep per candidate stop.
-        """
         graph = self.line_graphs[line]
         cached = self._reverse_cache.get(line)
         if cached is not None:
@@ -234,7 +180,6 @@ class TransitSystem:
         return reverse
 
     def ride_seconds(self, line: str, source: str, target: str) -> float:
-        """Ride time from ``source`` to ``target`` along one line. O((V+E)logV)."""
         if source == target:
             return 0.0
         reverse = self._reverse_graph(line)
@@ -260,17 +205,7 @@ class TransitSystem:
         line: str,
         budget_seconds: float = DEFAULT_BUDGET_SECONDS,
     ) -> list[TripOption]:
-        """Enumerate every way to reach ``target`` and rank them by total time.
 
-        Each option is walk + wait + ride:
-          * "Wait at" the origin stop (walk = 0), then ride;
-          * "Walk to" another stop on the line, wait there, then ride;
-          * "Walk directly to" the target, skipping the jeep entirely.
-
-        Candidate stops are pruned to the walking budget with a binary search
-        over the sorted walking times, then the survivors are ranked with a
-        stable merge sort.  Cost: O((V+E) log V) per Dijkstra plus O(n log n).
-        """
         if origin not in self.line_graphs[line].labels:
             raise ValueError(f"{origin!r} is not on {line}")
         if target not in self.line_graphs[line].labels:
@@ -283,7 +218,6 @@ class TransitSystem:
 
         line_stops = [stop for stop in self.stops if line in stop.lines]
 
-        # Binary search the budget over walking times sorted by merge sort.
         rows = merge_sort(
             [(walk_distances[self.walk_graph.index_of(s.walk_vertex)], s) for s in line_stops],
             key=lambda row: row[0],
@@ -294,7 +228,6 @@ class TransitSystem:
 
         options: list[TripOption] = []
 
-        # Option 1: stay put at the origin and wait for the next jeep.
         wait, vehicle = self._best_wait(origin, line)
         ride = self.ride_seconds(line, origin, target)
         if wait < float("inf") and ride < float("inf"):
@@ -302,12 +235,11 @@ class TransitSystem:
                 TripOption("Wait at", origin, 0.0, wait, ride, wait + ride, vehicle)
             )
 
-        # Option 2: walk to another stop on the line, wait, then ride.
         for stop in reachable:
             if stop.label == origin:
-                continue  # that is exactly the "Wait at" option
+                continue
             if stop.label == target:
-                continue  # walking to the target needs no jeep; handled below
+                continue
             walk_time = walk_distances[self.walk_graph.index_of(stop.walk_vertex)]
             stop_wait, stop_vehicle = self._best_wait(stop.label, line)
             stop_ride = self.ride_seconds(line, stop.label, target)
@@ -320,7 +252,6 @@ class TransitSystem:
                 )
             )
 
-        # Option 3: skip the jeep and walk straight to the target.
         direct_walk = walk_distances[self.walk_graph.index_of(
             self.stop_by_label.get(target).walk_vertex
         )]

@@ -1,5 +1,3 @@
-"""Command-line demonstration of the e-jeep tracker and stop recommender."""
-
 from __future__ import annotations
 
 import sys
@@ -16,7 +14,6 @@ def print_section(title: str) -> None:
 
 
 def print_worked_example() -> None:
-    """Reproduce the illustrative example from the proposal exactly."""
     walk = WORKED_EXAMPLE["walk_seconds"]
     eta = WORKED_EXAMPLE["best_eta_seconds"]
     rows = [
@@ -84,7 +81,6 @@ def main(argv: list[str] | None = None) -> int:
 
     print("\nTip: run `python gui.py` for the graphical interface.")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
