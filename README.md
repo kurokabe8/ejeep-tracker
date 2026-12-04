@@ -72,9 +72,9 @@ Requires **Python 3.10+**. No third-party packages — standard library only.
 git clone https://github.com/kurokabe8/ejeep-tracker.git
 cd ejeep-tracker
 
-python gui.py                 # desktop UI (Tkinter)
-python -m campus_transit      # command-line demo
-python -m unittest discover -s tests -v    # test suite
+python gui.py
+python -m campus_transit
+python -m unittest discover -s tests -v
 ```
 
 **Windows:** just double-click **`Open UI.bat`**.
