@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     system = build_system()
 
-    print_section("CAMPUS TRANSIT AT A GLANCE -- CLI DEMO")
+    print_section("EJEEP TRACKER -- CLI DEMO")
     print("Prototype e-jeep tracking and optimal stop recommendation")
     print("Alipis, Bartolo -- MSYS 30 Final Project\n")
 

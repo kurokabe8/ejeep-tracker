@@ -1,4 +1,4 @@
-"""Algorithms used by Campus Transit at a Glance.
+"""Algorithms used by Ejeep Tracker.
 
 All routines are written against the course data structures in ``structures.py``
 so their complexity follows directly from the operations they call.

@@ -1,4 +1,4 @@
-"""Correctness tests for Campus Transit at a Glance.
+"""Correctness tests for Ejeep Tracker.
 
 Run with:  python -m unittest discover -s tests -v
 The tests use randomized differential testing against Python's trusted

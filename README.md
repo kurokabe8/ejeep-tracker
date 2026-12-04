@@ -1,4 +1,4 @@
-# Campus Transit at a Glance 🚐
+# Ejeep Tracker 🚐
 
 **A graph-based real-time e-jeep tracking and optimal stop recommendation system.**
 

@@ -1,4 +1,4 @@
-"""Course data structures used by Campus Transit at a Glance.
+"""Course data structures used by Ejeep Tracker.
 
 Everything here is implemented from scratch (no ``heapq`` / ``dict`` shortcuts in
 the algorithmic paths) so the cost of every operation is auditable.  Each class

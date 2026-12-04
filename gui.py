@@ -1,4 +1,4 @@
-"""Tkinter graphical interface for Campus Transit at a Glance.
+"""Tkinter graphical interface for Ejeep Tracker.
 
 The rider picks a line, an origin stop and a target stop.  The app then lists
 every way to reach the target - wait where you are, walk to another stop and
@@ -23,7 +23,7 @@ class TransitApp:
     def __init__(self, root: tk.Tk, system: TransitSystem) -> None:
         self.root = root
         self.system = system
-        self.root.title("Campus Transit at a Glance - E-Jeep Tracker")
+        self.root.title("Ejeep Tracker - E-Jeep Stop Recommender")
         self.root.geometry("1120x700")
         self.root.configure(bg=LIGHT)
 
@@ -47,7 +47,7 @@ class TransitApp:
         header.pack(fill="x")
         tk.Label(
             header,
-            text="Campus Transit at a Glance",
+            text="Ejeep Tracker",
             fg="white", bg=NAVY,
             font=("Segoe UI", 18, "bold"),
         ).pack(anchor="w", padx=18, pady=(12, 0))

@@ -1,4 +1,4 @@
-"""Campus Transit at a Glance -- domain model.
+"""Ejeep Tracker -- domain model.
 
 Implements the two coupled components described in the project proposal:
   1. Per-vehicle arrival estimation on a line's road graph (Dijkstra + heap).
